@@ -343,11 +343,18 @@ namespace GameLogic
                 GameModule.UI.ShowUIAsync<UICorePlay>();
         }
 
+        public void RetryScrapRound()
+        {
+            if (_corePlayGamePlay.Scrap?.State != ScrapRoundState.Full) return;
+            if (TryLoadPlayableLevel(_corePlayGamePlay.CurrentLevelId, "retry"))
+                GameModule.UI.ShowUIAsync<UICorePlay>();
+        }
+
         /// <summary>返回主界面</summary>
         public void ReturnToHome()
         {
             _finishDelayCancellation?.Cancel();
-            BiMgr.LeaveLevelForHome(_corePlayGamePlay.FoundAnswerIndices.Count);
+            BiMgr.LeaveLevelForHome(_corePlayGamePlay.CompletedGroupCount);
             SaveGameProgress();
             _corePlayView?.ClearAllHighlights();
             _corePlayView?.OnEndGameAnim();

@@ -1,0 +1,15 @@
+<module name="scrap">
+    <bean name="ScrapElement">
+        <var name="id" type="int" />
+        <var name="resourceName" type="string" />
+        <var name="enabledForCorePlay" type="bool" />
+    </bean>
+    <bean name="ScrapLevel">
+        <var name="id" type="int" />
+        <var name="pieceCount" type="int" />
+        <var name="layerCapacity" type="int" />
+        <var name="elementIds" type="(list#sep=,),int" />
+    </bean>
+    <table name="TbScrapElement" value="ScrapElement" input="*@ScrapElement.json" group="c" mode="map" index="id" />
+    <table name="TbScrapLevel" value="ScrapLevel" input="*@ScrapLevel.json" group="c" mode="map" index="id" />
+</module>

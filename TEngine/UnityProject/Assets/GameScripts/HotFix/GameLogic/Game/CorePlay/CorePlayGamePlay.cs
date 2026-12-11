@@ -39,6 +39,7 @@ namespace GameLogic.GamePlay.CorePlay
 
         /// <summary>关卡加载完成</summary>
         public event Action<TextLevelData> OnLevelLoaded;
+        public event Action<ScrapRound> OnScrapRoundStarted;
 
         // ================ 属性 ================
 
@@ -50,6 +51,8 @@ namespace GameLogic.GamePlay.CorePlay
         public IReadOnlyCollection<int> SelectedStrokeIndices => _selectedStrokeIndices;
         public IReadOnlyCollection<int> FoundAnswerIndices => _foundAnswerIndices;
         public int TotalLevelCount => _levelConfig?.LevelCount ?? 0;
+        public ScrapRound Scrap { get; private set; }
+        public int CompletedGroupCount => Scrap == null ? _foundAnswerIndices.Count : Scrap.Cleared / ScrapRound.MatchCount;
 
         // ================ 初始化 ================
 
@@ -120,6 +123,7 @@ namespace GameLogic.GamePlay.CorePlay
             // 验证成功后再提交状态，失败时保留原关卡和答案进度。
             _currentLevelId = levelId;
             _currentLevelData = levelData;
+            Scrap = null;
             _answerLookup.Build(levelData.answers);
             _selectedStrokeIndices.Clear();
             _foundAnswerIndices.Clear();
@@ -141,18 +145,44 @@ namespace GameLogic.GamePlay.CorePlay
             if (restore == null) return true;
 
             restore.SelectLevel(levelId);
+            var tables = ConfigSystem.Instance.Tables;
+            // 表里可覆盖单个订单，未配置的订单沿用首单难度。
+            var order = tables.TbScrapLevel.GetOrDefault(levelId) ?? tables.TbScrapLevel.GetOrDefault(1);
+            if (order != null)
+            {
+                var elementIds = order.ElementIds.Where(id => tables.TbScrapElement.Get(id).EnabledForCorePlay).Distinct().ToArray();
+                _foundAnswerIndices.Clear();
+                Scrap = new ScrapRound(elementIds, order.PieceCount, order.LayerCapacity, UnityEngine.Random.Range(0, int.MaxValue));
+                BiMgr.LevelStarted(levelId, levelData.levelName, levelData.baseCharacter, entry, false, 0, GetRequiredAnswerCount());
+                OnScrapRoundStarted?.Invoke(Scrap);
+                return true;
+            }
+
             BiMgr.LevelStarted(levelId, levelData.levelName, levelData.baseCharacter, entry,
                 cachedLevelData != null || _foundAnswerIndices.Count > 0, _foundAnswerIndices.Count, GetRequiredAnswerCount());
             OnLevelLoaded?.Invoke(_currentLevelData);
             OnSelectionChanged?.Invoke();
-
-            // 如果已经全部完成，直接通关
             if (IsLevelComplete())
             {
                 _completionMethod = "restored_complete";
                 CompleteLevel();
             }
             return true;
+        }
+
+        // 入槽和挪位动画结束后提交结果，通关仍走现有奖励、存档和结算。
+        public void SettleScrap()
+        {
+            Scrap.Settle();
+            switch (Scrap.State)
+            {
+                case ScrapRoundState.Won:
+                    CompleteLevel();
+                    break;
+                case ScrapRoundState.Full:
+                    _isGameRunning = false;
+                    break;
+            }
         }
 
         // ================ 笔画操作 ================
@@ -273,6 +303,7 @@ namespace GameLogic.GamePlay.CorePlay
         /// <summary>获取当前关卡所需的答案个数</summary>
         public int GetRequiredAnswerCount()
         {
+            if (Scrap != null) return Scrap.Pieces.Count / ScrapRound.MatchCount;
             if (_currentLevelData == null) return 0;
             // 固定个数模式：数值有效时返回固定值，否则兜底按答案总数
             if (_currentLevelData.answerCountMode == AnswerCountMode.FixedCount
@@ -285,6 +316,7 @@ namespace GameLogic.GamePlay.CorePlay
         /// <summary>当前关卡是否完成</summary>
         public bool IsLevelComplete()
         {
+            if (Scrap != null) return Scrap.State == ScrapRoundState.Won;
             if (_currentLevelData == null) return false;
             return _foundAnswerIndices.Count >= GetRequiredAnswerCount();
         }
@@ -293,7 +325,7 @@ namespace GameLogic.GamePlay.CorePlay
         {
             if (!_isGameRunning) return;
             _isGameRunning = false;
-            BiMgr.LevelCompleted(_foundAnswerIndices.Count, _completionMethod);
+            BiMgr.LevelCompleted(CompletedGroupCount, _completionMethod);
             DebugLog($"关卡 {_currentLevelId} 通关!");
             OnLevelCompleted?.Invoke(_currentLevelId);
             GameEvent.Send(EventDefine.Event_LevelCompleted, _currentLevelId);
@@ -309,6 +341,7 @@ namespace GameLogic.GamePlay.CorePlay
         /// </remarks>
         public void ApplyToRestore(CorePlayRestore restore)
         {
+            if (Scrap != null) return;
             if (_currentLevelId < 1) return;
             if (_currentLevelData == null) return;
             // 完成事件已推进存档，避免保存满答案的旧关卡。

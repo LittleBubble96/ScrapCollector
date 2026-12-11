@@ -46,6 +46,9 @@ namespace GameLogic
             _motivationInstance.activeInHierarchy && _motivationTimeRemaining > 0f;
         
         private CorePlayLayoutWidget _layoutWidget;
+        private Transform _propsRoot;
+        private Vector2Int _layoutScreen;
+        private ScrapRound _scrapRound;
         
         private CorePlayPropWidget _tipsPropWidget;
 
@@ -66,6 +69,7 @@ namespace GameLogic
             _toastTmp = FindChildComponent<RTLTextMeshPro>("Panel/Toast/UIToastEffect/bg/m_text");
             _motivationPos = FindChildComponent<Transform>("Panel/Layout/MotivationPos");
             _layoutWidget = CreateWidget<CorePlayLayoutWidget>("Panel/Layout");
+            _propsRoot = FindChildComponent<Transform>("Panel/Buttom/Props");
             _tipsPropWidget = CreateWidget<CorePlayPropWidget>("Panel/Buttom/Props/TipProp");
             _tipsPropWidget.OnInit(PropType.Tip);
             _resetPropWidget = CreateWidget<CorePlayPropWidget>("Panel/Buttom/Props/ResetProp");
@@ -79,6 +83,11 @@ namespace GameLogic
 
         private void OnSubmit()
         {
+            if (_scrapRound != null)
+            {
+                GameManager.Instance.RetryScrapRound();
+                return;
+            }
             GameManager.Instance.CurrentView.OnSubmitClicked();
         }
 
@@ -88,6 +97,7 @@ namespace GameLogic
             AddUIEvent<bool, string, string>(EventDefine.Event_AnswerSubmitted, OnAnswerSubmitted);
             AddUIEvent<int>(EventDefine.Event_LevelCompleted, OnMotivationLevelCompleted);
             AddUIEvent(EventDefine.Event_PropResetDone, OnPropResetDone);
+            AddUIEvent(EventDefine.Event_ScrapRoundChanged, RefreshScrapHud);
         }
         
         protected override void OnRefresh()
@@ -96,22 +106,47 @@ namespace GameLogic
             _guideRequested = false;
             HideMotivation();
             _lastMotivationKey = null;
-            _lastObservedAnswerCount = (GameManager.Instance.CurrentGamePlay as CorePlayGamePlay)?.FoundAnswerIndices.Count ?? 0;
-            AdSystem.EnterPage(AdIds.Tip, AdIds.Next);
-            _tipsPropWidget.Refresh();
-            _resetPropWidget.Refresh();
-            _nextPropWidget.Refresh();
+            var corePlay = GameManager.Instance.CurrentGamePlay as CorePlayGamePlay;
+            _scrapRound = corePlay?.Scrap;
+            _lastObservedAnswerCount = corePlay?.FoundAnswerIndices.Count ?? 0;
+            _propsRoot.gameObject.SetActive(_scrapRound == null);
+            _submitButton.gameObject.SetActive(_scrapRound == null);
             _toastRoot.gameObject.SetActive(false);
 
             GameEvent.Send(EventDefine.Event_UITopUpdate, new UITopData(showCoin: true, showBack: true));
             GameEvent.Send(EventDefine.Event_UITopCoinUpdate, PropDefine.CoinCount);
-            // 更新 UI
-            if (GameManager.Instance.CurrentGamePlay is CorePlayGamePlay corePlay)
+            RefreshLayout();
+            if (_scrapRound != null)
+            {
+                RefreshScrapHud();
+                return;
+            }
+
+            AdSystem.EnterPage(AdIds.Tip, AdIds.Next);
+            _tipsPropWidget.Refresh();
+            _resetPropWidget.Refresh();
+            _nextPropWidget.Refresh();
+            if (corePlay != null)
             {
                 _titleDesText.text = string.Format(LocalizationHelper.GetLocalText(LanguageKey.game_des), corePlay.GetRequiredAnswerCount());
             }
             RefreshText();
+        }
+
+        private void RefreshLayout()
+        {
+            _layoutScreen = new Vector2Int(Screen.width, Screen.height);
             _layoutWidget.Activate();
+        }
+
+        private void RefreshScrapHud()
+        {
+            if (_scrapRound == null) return;
+            _levelNameText.text = $"第 {GameManager.Instance.CurrentGamePlay.CurrentLevelId} 单";
+            bool full = _scrapRound.State == ScrapRoundState.Full;
+            _titleDesText.text = full ? "槽位已满" : $"桶内剩余 {_scrapRound.Remaining} 件";
+            _submitBtnText.text = "重试";
+            _submitButton.gameObject.SetActive(full);
         }
 
         private void RefreshText()
@@ -122,6 +157,9 @@ namespace GameLogic
 
         protected override void OnUpdate()
         {
+            if (_layoutScreen.x != Screen.width || _layoutScreen.y != Screen.height) RefreshLayout();
+            if (_scrapRound != null) return;
+
             var manager = GameManager.Instance;
             if (!_guideRequested && !manager.FirstLevelGuideCompleted && !manager.IsLevelCompleted(1) &&
                 manager.CurrentGamePlay is CorePlayGamePlay game && game.CurrentLevelId == 1 &&

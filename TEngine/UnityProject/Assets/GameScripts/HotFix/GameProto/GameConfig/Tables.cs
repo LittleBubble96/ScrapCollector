@@ -16,6 +16,60 @@ public partial class Tables
 {
     #region The Tables
 
+    private scrap.TbScrapElement m_TbScrapElement;
+    public scrap.TbScrapElement TbScrapElement
+    {
+        get
+        {
+            if (m_TbScrapElement == null)
+            {
+                m_TbScrapElement = new scrap.TbScrapElement(defaultLoader("scrap_tbscrapelement"));
+                m_TbScrapElement.ResolveRef(this);
+            }
+            return m_TbScrapElement;
+        }
+        set
+        {
+            m_TbScrapElement = value;
+            m_TbScrapElement.ResolveRef(this);
+        }
+    }
+    public async UniTask TbScrapElementAsync()
+    {
+        if (m_TbScrapElement != null)
+        {
+            return;
+        }
+        m_TbScrapElement = new scrap.TbScrapElement(await defaultLoaderAsync("scrap_tbscrapelement"));
+        m_TbScrapElement.ResolveRef(this);
+    }
+    private scrap.TbScrapLevel m_TbScrapLevel;
+    public scrap.TbScrapLevel TbScrapLevel
+    {
+        get
+        {
+            if (m_TbScrapLevel == null)
+            {
+                m_TbScrapLevel = new scrap.TbScrapLevel(defaultLoader("scrap_tbscraplevel"));
+                m_TbScrapLevel.ResolveRef(this);
+            }
+            return m_TbScrapLevel;
+        }
+        set
+        {
+            m_TbScrapLevel = value;
+            m_TbScrapLevel.ResolveRef(this);
+        }
+    }
+    public async UniTask TbScrapLevelAsync()
+    {
+        if (m_TbScrapLevel != null)
+        {
+            return;
+        }
+        m_TbScrapLevel = new scrap.TbScrapLevel(await defaultLoaderAsync("scrap_tbscraplevel"));
+        m_TbScrapLevel.ResolveRef(this);
+    }
     private item.TbItem m_TbItem;
     public item.TbItem TbItem 
     {

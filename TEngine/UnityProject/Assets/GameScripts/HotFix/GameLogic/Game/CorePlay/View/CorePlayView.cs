@@ -44,6 +44,7 @@ namespace GameLogic.GamePlay.CorePlay.View
 
         private GameViewRoot _gameViewRoot;
         private GameSlotView _gameSlotView;
+        private ScrapRoundView _scrapView;
 
         // ================ Character 缩放与居中定位 ================
         /// <summary>UI 传来的可用世界宽度，负数表示尚未收到布局。</summary>
@@ -66,14 +67,15 @@ namespace GameLogic.GamePlay.CorePlay.View
             if (gameViewRoot)
             {
                 _gameViewRoot = gameViewRoot.GetComponent<GameViewRoot>();
-                _gameViewRoot?.Init();
+                _gameViewRoot.Init();
+                _scrapView = gameViewRoot.AddComponent<ScrapRoundView>();
+                _scrapView.Initialize(_gameViewRoot);
             }
-            CreateSlotView();
         }
 
         private void CreateSlotView()
         {
-            if (_gameViewRoot == null || _gameViewRoot.SlotRoot == null) return;
+            if (_gameSlotView != null || _gameViewRoot == null || _gameViewRoot.SlotRoot == null) return;
             _gameSlotView = new GameSlotView();
             _gameSlotView.OnCreate(_gameViewRoot.SlotRoot);
         }
@@ -101,18 +103,13 @@ namespace GameLogic.GamePlay.CorePlay.View
                 return;
             }
 
-            // 动态创建 DrawCharacter
-            CreateDrawCharacter();
-
-            // 动态创建射线检测输入处理器
-            CreateStrokeInputHandler();
-
             // 绑定数据层事件
             _gamePlay.OnLevelCompleted += OnLevelCompleted;
             // 从具体类型绑定 CorePlay 独有事件
             if (_gamePlay is CorePlayGamePlay corePlay)
             {
                 corePlay.OnLevelLoaded += OnLevelLoaded;
+                corePlay.OnScrapRoundStarted += OnScrapRoundStarted;
                 corePlay.OnStrokeSelectionChanged += OnStrokeSelectionChanged;
                 corePlay.OnAnswerSubmitted += OnAnswerSubmitted;
             }
@@ -134,7 +131,7 @@ namespace GameLogic.GamePlay.CorePlay.View
             // LoadLevel → OnLevelLoaded → RenderLevelAsync 触发（首次与复用同一路径）。
             // 旧逻辑在结算返回重进时（CurrentLevelData 仍残留上一关）会先渲染上一关，
             // 紧接 LoadLevel 又渲染下一关，两次 fire-and-forget 异步并发导致笔画重叠。
-            Log.Info("[CorePlayView] 初始化完成 (DrawCharacter + StrokeInputHandler 动态创建)");
+            Log.Info("[CorePlayView] 初始化完成");
         }
 
         private void CreateDrawCharacter()
@@ -196,6 +193,7 @@ namespace GameLogic.GamePlay.CorePlay.View
                 if (_gamePlay is CorePlayGamePlay corePlay)
                 {
                     corePlay.OnLevelLoaded -= OnLevelLoaded;
+                    corePlay.OnScrapRoundStarted -= OnScrapRoundStarted;
                     corePlay.OnStrokeSelectionChanged -= OnStrokeSelectionChanged;
                     corePlay.OnAnswerSubmitted -= OnAnswerSubmitted;
                 }
@@ -212,6 +210,8 @@ namespace GameLogic.GamePlay.CorePlay.View
         /// <summary>UI 可用区域变更回调：缓存可用宽高与中心，并立即应用父节点缩放与居中定位</summary>
         private void OnCharacterLayoutUpdate(ContentViewLayoutData layout)
         {
+            if ((_gamePlay as CorePlayGamePlay)?.Scrap != null) return;
+
             _availableWidth = layout.AvailableWidth;
             _availableHeight = layout.AvailableHeight;
 
@@ -247,10 +247,29 @@ namespace GameLogic.GamePlay.CorePlay.View
 
         // ================ 关卡渲染 ================
 
+        private void OnScrapRoundStarted(ScrapRound round)
+        {
+            _renderVersion++;
+            GuideReady = false;
+            if (_drawCharacter != null)
+            {
+                _drawCharacter.CancelPendingDraw();
+                _drawCharacter.gameObject.SetActive(false);
+            }
+            if (_strokeInputHandler != null) _strokeInputHandler.enabled = false;
+            _gameSlotView?.OnDestroy();
+            _gameSlotView = null;
+            _scrapView.StartRound((CorePlayGamePlay)_gamePlay, round);
+        }
+
         // OnLevelLoaded 是 Action<TextLevelData> 事件回调，无法改为返回 UniTask；
         // slot 分配已异步化，这里用 async void 串行 await，保证「分配完成 → 恢复答案」的顺序。
         private async void OnLevelLoaded(TextLevelData levelData)
         {
+            _scrapView.Clear();
+            CreateDrawCharacter();
+            CreateStrokeInputHandler();
+            CreateSlotView();
             ClearTipHighlight();
             GuideReady = false;
             int version = ++_renderVersion;
@@ -514,6 +533,7 @@ namespace GameLogic.GamePlay.CorePlay.View
         /// <summary>退出游戏动画：背景淡出，隐藏并保留当前字的笔画。</summary>
         public void OnEndGameAnim()
         {
+            _scrapView?.Clear();
             _renderVersion++;
             _gameSlotView?.CancelPendingInitialization();
             GuideReady = false;

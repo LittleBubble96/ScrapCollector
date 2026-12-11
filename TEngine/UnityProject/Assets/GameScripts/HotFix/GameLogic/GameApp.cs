@@ -129,7 +129,7 @@ public partial class GameApp
 
     private static async UniTask InitConfig()
     {
-        // 当前五张表没有跨表 ResolveRef 依赖，一次发起所有读取。
+        // 启动所需表没有跨表 ResolveRef 依赖，一次发起所有读取。
         // 语言内容表也必须提前加载，避免 UI 首次取文本时触发同步加载。
         var tables = ConfigSystem.Instance.Tables;
         await UniTask.WhenAll(
@@ -137,7 +137,9 @@ public partial class GameApp
             tables.TbItemAsync(),
             tables.TbLanguageAsync(),
             tables.TbLanguageContentAsync(),
-            tables.TbRewardAsync());
+            tables.TbRewardAsync(),
+            tables.TbScrapElementAsync(),
+            tables.TbScrapLevelAsync());
     }
     
     private static void Release()

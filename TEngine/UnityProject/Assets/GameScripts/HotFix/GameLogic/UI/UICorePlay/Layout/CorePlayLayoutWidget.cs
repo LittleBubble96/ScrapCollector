@@ -16,6 +16,10 @@ namespace GameLogic
         private RectTransform _contentBottom;
         private RectTransform _contentLeft;
         private RectTransform _contentRight;
+        private Camera _uiCamera;
+        private Camera _gameCamera;
+        private Canvas _canvas;
+        private static readonly Plane GamePlane = new Plane(Vector3.forward, Vector3.zero);
 
         protected override void OnCreate()
         {
@@ -30,18 +34,7 @@ namespace GameLogic
             _contentBottom = FindChildComponent<RectTransform>("ContentLayout/Down");
             _contentLeft = FindChildComponent<RectTransform>("ContentLayout/Left");
             _contentRight = FindChildComponent<RectTransform>("ContentLayout/Right");
-        }
-
-        private Canvas GetComponentInParent<Canvas>() where Canvas : Component
-        {
-            Transform t = transform;
-            while (t != null)
-            {
-                Canvas c = t.GetComponent<Canvas>();
-                if (c != null) return c;
-                t = t.parent;
-            }
-            return null;
+            _canvas = _slotCenter.GetComponentInParent<Canvas>().rootCanvas;
         }
 
         /// <summary>
@@ -50,24 +43,26 @@ namespace GameLogic
         /// </summary>
         public void Activate()
         {
-            if (_slotCenter == null || GameModule.UI.UICamera == null) return;
+            _uiCamera = _canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : GameModule.UI.UICamera;
+            _gameCamera = Camera.main;
+            if (_gameCamera == null) return;
+            Canvas.ForceUpdateCanvases();
 
             SlotViewLayoutData layoutData = new SlotViewLayoutData
             {
                 Center = UIPointToWorld(_slotCenter.position),
-                Left = UIPointToWorld(_slotLeft != null ? _slotLeft.position : _slotCenter.position),
-                Right = UIPointToWorld(_slotRight != null ? _slotRight.position : _slotCenter.position),
-                Top = UIPointToWorld(_slotTop != null ? _slotTop.position : _slotCenter.position),
-                Bottom = UIPointToWorld(_slotBottom != null ? _slotBottom.position : _slotCenter.position),
+                Left = UIPointToWorld(_slotLeft.position),
+                Right = UIPointToWorld(_slotRight.position),
+                Top = UIPointToWorld(_slotTop.position),
+                Bottom = UIPointToWorld(_slotBottom.position),
             };
 
             GameEvent.Send(EventDefine.Event_SlotLayoutUpdate, layoutData);
 
-            // Character 渲染区可用宽高：四角点缺省退回 _slotCenter（宽高为 0，不缩放）
-            Vector3 cTop = UIPointToWorld(_contentTop != null ? _contentTop.position : Vector3.zero);
-            Vector3 cBottom = UIPointToWorld(_contentBottom != null ? _contentBottom.position : Vector3.zero);
-            Vector3 cLeft = UIPointToWorld(_contentLeft != null ? _contentLeft.position : Vector3.zero);
-            Vector3 cRight = UIPointToWorld(_contentRight != null ? _contentRight.position : Vector3.zero);
+            Vector3 cTop = UIPointToWorld(_contentTop.position);
+            Vector3 cBottom = UIPointToWorld(_contentBottom.position);
+            Vector3 cLeft = UIPointToWorld(_contentLeft.position);
+            Vector3 cRight = UIPointToWorld(_contentRight.position);
 
             ContentViewLayoutData contentLayout = new ContentViewLayoutData
             {
@@ -83,13 +78,13 @@ namespace GameLogic
         }
 
         /// <summary>
-        /// 将 UI 屏幕坐标转换为世界坐标（z 保持为 0，只取 x、y）
+        /// 先投影到屏幕，再和游戏平面求交。两台相机各自的深度不能互用。
         /// </summary>
         private Vector3 UIPointToWorld(Vector3 uiWorld)
         {
-            Vector3 screenPos = GameModule.UI.UICamera.WorldToScreenPoint(uiWorld);
-            Vector3 worldPos = Camera.main.ScreenToWorldPoint(screenPos);
-            return new Vector3(worldPos.x, worldPos.y, 0);
+            Vector2 screenPos = RectTransformUtility.WorldToScreenPoint(_uiCamera, uiWorld);
+            Ray ray = _gameCamera.ScreenPointToRay(screenPos);
+            return GamePlane.Raycast(ray, out float distance) ? ray.GetPoint(distance) : Vector3.zero;
         }
     }
 }

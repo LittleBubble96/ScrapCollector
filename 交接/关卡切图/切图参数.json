@@ -1,0 +1,294 @@
+{
+  "referenceSize": [
+    941,
+    1672
+  ],
+  "rectOrigin": "top-left",
+  "borderOrder": [
+    "left",
+    "top",
+    "right",
+    "bottom"
+  ],
+  "assets": {
+    "glass-red": {
+      "pixels": [
+        70,
+        168
+      ],
+      "referenceRectXYWH": [
+        63,
+        341,
+        149,
+        359
+      ],
+      "note": "First delivery sprite restored. Reference rectangle indicates a layout position in the effects image."
+    },
+    "glass-green": {
+      "pixels": [
+        73,
+        168
+      ],
+      "referenceRectXYWH": [
+        717,
+        292,
+        175,
+        317
+      ],
+      "note": "First delivery sprite restored. Reference rectangle indicates a layout position in the effects image."
+    },
+    "pet": {
+      "pixels": [
+        84,
+        168
+      ],
+      "referenceRectXYWH": [
+        254,
+        517,
+        178,
+        327
+      ],
+      "note": "First delivery sprite restored. Reference rectangle indicates a layout position in the effects image."
+    },
+    "can-red": {
+      "pixels": [
+        115,
+        168
+      ],
+      "referenceRectXYWH": [
+        333,
+        315,
+        169,
+        196
+      ],
+      "note": "First delivery sprite restored. Reference rectangle indicates a layout position in the effects image."
+    },
+    "can-blue": {
+      "pixels": [
+        115,
+        168
+      ],
+      "referenceRectXYWH": [
+        55,
+        976,
+        173,
+        178
+      ],
+      "note": "First delivery sprite restored. Reference rectangle indicates a layout position in the effects image."
+    },
+    "parcel-small": {
+      "pixels": [
+        168,
+        146
+      ],
+      "referenceRectXYWH": [
+        139,
+        314,
+        151,
+        124
+      ],
+      "note": "First delivery sprite restored. Reference rectangle indicates a layout position in the effects image."
+    },
+    "parcel-large": {
+      "pixels": [
+        240,
+        224
+      ],
+      "referenceRectXYWH": [
+        411,
+        374,
+        397,
+        355
+      ],
+      "note": "First delivery sprite restored. Reference rectangle indicates a layout position in the effects image."
+    },
+    "safe-small": {
+      "pixels": [
+        167,
+        168
+      ],
+      "referenceRectXYWH": [
+        187,
+        424,
+        155,
+        155
+      ],
+      "note": "First delivery sprite restored. Reference rectangle indicates a layout position in the effects image."
+    },
+    "safe-large": {
+      "pixels": [
+        240,
+        234
+      ],
+      "referenceRectXYWH": [
+        468,
+        694,
+        404,
+        386
+      ],
+      "note": "First delivery sprite restored. Reference rectangle indicates a layout position in the effects image."
+    },
+    "peel": {
+      "pixels": [
+        168,
+        130
+      ],
+      "referenceRectXYWH": [
+        52,
+        792,
+        293,
+        228
+      ],
+      "note": "First delivery sprite restored. Reference rectangle indicates a layout position in the effects image."
+    },
+    "chopsticks": {
+      "pixels": [
+        168,
+        98
+      ],
+      "referenceRectXYWH": [
+        209,
+        931,
+        219,
+        93
+      ],
+      "note": "First delivery sprite restored. Reference rectangle indicates a layout position in the effects image."
+    },
+    "bowl": {
+      "pixels": [
+        168,
+        131
+      ],
+      "referenceRectXYWH": [
+        229,
+        1008,
+        212,
+        148
+      ],
+      "note": "First delivery sprite restored. Reference rectangle indicates a layout position in the effects image."
+    },
+    "corn": {
+      "pixels": [
+        168,
+        135
+      ],
+      "referenceRectXYWH": [
+        612,
+        1053,
+        139,
+        111
+      ],
+      "note": "First delivery sprite restored. Reference rectangle indicates a layout position in the effects image."
+    },
+    "apple": {
+      "pixels": [
+        150,
+        168
+      ],
+      "referenceRectXYWH": [
+        124,
+        673,
+        141,
+        152
+      ],
+      "note": "First delivery sprite restored. Reference rectangle indicates a layout position in the effects image."
+    },
+    "bin-front": {
+      "pixels": [
+        420,
+        74
+      ],
+      "referenceRectXYWH": [
+        19,
+        1125,
+        902,
+        159
+      ],
+      "note": "First delivery bucket layer restored."
+    },
+    "bin-rim": {
+      "pixels": [
+        60,
+        60
+      ],
+      "referenceRectXYWH": [
+        12,
+        283,
+        916,
+        892
+      ],
+      "borderLTRB": [
+        26,
+        26,
+        26,
+        26
+      ],
+      "note": "First delivery bucket layer restored."
+    },
+    "bin-inner": {
+      "pixels": [
+        56,
+        56
+      ],
+      "referenceRectXYWH": [
+        22,
+        289,
+        896,
+        880
+      ],
+      "borderLTRB": [
+        24,
+        24,
+        24,
+        24
+      ],
+      "note": "First delivery inner wall with a flat 8x8 stretch center and smooth edge falloff."
+    },
+    "slot": {
+      "pixels": [
+        107,
+        107
+      ],
+      "referenceRectXYWH": [
+        300,
+        157,
+        107,
+        107
+      ],
+      "borderLTRB": [
+        17,
+        18,
+        17,
+        17
+      ],
+      "note": "Direct crop of the third vacant square recess."
+    },
+    "rack": {
+      "pixels": [
+        104,
+        147
+      ],
+      "referenceRectXYWH": [
+        36,
+        138,
+        867,
+        147
+      ],
+      "borderLTRB": [
+        43,
+        39,
+        43,
+        38
+      ],
+      "note": "One common rounded gold frame, cleaned where the shared fill had been covered by recesses."
+    },
+    "brick": {
+      "pixels": [
+        128,
+        128
+      ],
+      "note": "128x128 repeating floor, assembled from exposed strips of the source with blended joins."
+    }
+  },
+  "frontRimVisibleHeightAtReferenceSize": 26
+}

@@ -1,0 +1,16 @@
+[
+  { "id": 1, "resourceName": "can-red", "enabledForCorePlay": true },
+  { "id": 2, "resourceName": "can-blue", "enabledForCorePlay": true },
+  { "id": 3, "resourceName": "glass-red", "enabledForCorePlay": true },
+  { "id": 4, "resourceName": "glass-green", "enabledForCorePlay": true },
+  { "id": 5, "resourceName": "pet", "enabledForCorePlay": true },
+  { "id": 6, "resourceName": "peel", "enabledForCorePlay": true },
+  { "id": 7, "resourceName": "chopsticks", "enabledForCorePlay": true },
+  { "id": 8, "resourceName": "bowl", "enabledForCorePlay": true },
+  { "id": 9, "resourceName": "corn", "enabledForCorePlay": true },
+  { "id": 10, "resourceName": "apple", "enabledForCorePlay": true },
+  { "id": 11, "resourceName": "parcel-small", "enabledForCorePlay": false },
+  { "id": 12, "resourceName": "parcel-large", "enabledForCorePlay": false },
+  { "id": 13, "resourceName": "safe-small", "enabledForCorePlay": false },
+  { "id": 14, "resourceName": "safe-large", "enabledForCorePlay": false }
+]
