@@ -22,12 +22,15 @@ namespace GameLogic.GamePlay.CorePlay
         {
             public readonly int ElementId;
             public readonly int Layer;
+            public readonly int BoxId;
+            public bool IsBox => BoxId != 0;
             public bool Collected { get; internal set; }
 
-            internal Piece(int elementId, int layer)
+            internal Piece(int elementId, int layer, int boxId = 0)
             {
                 ElementId = elementId;
                 Layer = layer;
+                BoxId = boxId;
             }
         }
 
@@ -39,7 +42,12 @@ namespace GameLogic.GamePlay.CorePlay
         public IReadOnlyList<Piece> Pieces => _pieces;
         public IReadOnlyList<int> Slots => _slots;
         public int Remaining { get; private set; }
-        public int Cleared => _pieces.Count - Remaining - _slots.Count;
+        private readonly List<int> _containers = new List<int>();
+        private readonly List<int> _picked = new List<int>();
+        public IReadOnlyList<int> PickedBoxes => _picked;
+        public int OrdinaryCount => _pieces.Count - _containers.Count;
+        public int BoxesLeft => _containers.Count - _picked.Count;
+        public int Cleared => OrdinaryCount - Remaining - _slots.Count;
         public ScrapRoundState State { get; private set; }
 
         public ScrapRound(IReadOnlyList<int> elementIds, int pieceCount, int layerCapacity, int seed)
@@ -89,6 +97,48 @@ namespace GameLogic.GamePlay.CorePlay
             }
         }
 
+        // 首次命中率与选单显示一致，命中后才有机会追加同类容器。
+        internal void RollContainers(GameConfig.gallery.Order order, GameConfig.Tables tables)
+        {
+            int layer = _pieces[OrdinaryCount-1].Layer + 1;
+            void Roll(int type, int chance)
+            {
+                int element = tables.TbBox.Get(type).ElementId;
+                for (int i=0; i<order.MaxPerType && _random.Next(100)<chance; i++)
+                {
+                    _containers.Add(type);
+                    _pieces.Add(new Piece(element,layer,type));
+                }
+            }
+            Roll(1,order.Parcel);
+            Roll(2,order.Safe);
+            Roll(3,order.LargeSafe);
+        }
+
+        internal int PickedCount(int type)
+        {
+            int count = 0;
+            foreach (int id in _picked) if (id == type) count++;
+            return count;
+        }
+
+        internal bool TryPickBox(int index, bool exposed)
+        {
+            var piece = _pieces[index];
+            if (!exposed || !piece.IsBox || piece.Collected || InFlight || State != ScrapRoundState.Playing)
+                return false;
+            piece.Collected = true;
+            _picked.Add(piece.BoxId);
+            UpdateState();
+            return true;
+        }
+
+        private void UpdateState()
+        {
+            if (Remaining == 0 && _slots.Count == 0 && BoxesLeft == 0) State = ScrapRoundState.Won;
+            else State = _slots.Count == SlotCount ? ScrapRoundState.Full : ScrapRoundState.Playing;
+        }
+
         internal GameLogic.Data.OrderSnapshot SavedLayout { get; private set; }
         internal bool InFlight => _insertion >= 0;
 
@@ -96,10 +146,14 @@ namespace GameLogic.GamePlay.CorePlay
         {
             _random = new Random();
             _pieces = new List<Piece>(saved.elements.Length);
+            if (saved.containerTypes != null) _containers.AddRange(saved.containerTypes);
+            int ordinary = saved.elements.Length - _containers.Count;
             for (int i = 0; i < saved.elements.Length; i++)
             {
-                _pieces.Add(new Piece(saved.elements[i], saved.layers[i]) { Collected = saved.collected[i] });
-                if (!saved.collected[i]) Remaining++;
+                int type = i < ordinary ? 0 : _containers[i-ordinary];
+                _pieces.Add(new Piece(saved.elements[i], saved.layers[i],type) { Collected = saved.collected[i] });
+                if (type == 0 && !saved.collected[i]) Remaining++;
+                if (type != 0 && saved.collected[i]) _picked.Add(type);
             }
             _slots.AddRange(saved.slots);
             State = _slots.Count == SlotCount ? ScrapRoundState.Full : ScrapRoundState.Playing;
@@ -110,6 +164,7 @@ namespace GameLogic.GamePlay.CorePlay
         {
             int n = _pieces.Count;
             var s = new GameLogic.Data.OrderSnapshot { elements = new int[n], layers = new int[n],
+                containersRolled = true, containerTypes = _containers.ToArray(),
                 collected = new bool[n], poses = poses, slots = _slots.ToArray() };
             for (int i = 0; i < n; i++)
             {
@@ -133,7 +188,7 @@ namespace GameLogic.GamePlay.CorePlay
         {
             insertion = -1;
             var piece = _pieces[pieceIndex];
-            if (State != ScrapRoundState.Playing || _insertion >= 0 || piece.Collected) return false;
+            if (State != ScrapRoundState.Playing || _insertion >= 0 || piece.IsBox || piece.Collected) return false;
 
             insertion = _slots.Count;
             for (int i = _slots.Count - 1; i >= 0; i--)
@@ -170,8 +225,7 @@ namespace GameLogic.GamePlay.CorePlay
             _insertion = -1;
 
             // 最后一格也能组成三消，移除之后才判断槽满。
-            if (Remaining == 0 && _slots.Count == 0) State = ScrapRoundState.Won;
-            else if (_slots.Count == SlotCount) State = ScrapRoundState.Full;
+            UpdateState();
         }
 
         public bool CanUse(ScrapTool tool)
@@ -219,7 +273,7 @@ namespace GameLogic.GamePlay.CorePlay
             if (_slots.Count == 0)
             {
                 candidates = new List<int>(Remaining);
-                for (int i = 0; i < _pieces.Count; i++)
+                for (int i = 0; i < OrdinaryCount; i++)
                     if (!_pieces[i].Collected) candidates.Add(i);
                 Shuffle(candidates, 0, candidates.Count, _random);
             }
@@ -228,7 +282,7 @@ namespace GameLogic.GamePlay.CorePlay
             for (int i = start; i < _slots.Count && _pieces[_slots[i]].ElementId == id; i++)
                 group.Add(_slots[i]);
             int inSlots = group.Count;
-            int count = candidates?.Count ?? _pieces.Count;
+            int count = candidates?.Count ?? OrdinaryCount;
             for (int i = 0; i < count && group.Count < MatchCount; i++)
             {
                 int index = candidates == null ? i : candidates[i];
@@ -238,7 +292,7 @@ namespace GameLogic.GamePlay.CorePlay
             _slots.RemoveRange(start, inSlots);
             for (int i = inSlots; i < group.Count; i++) _pieces[group[i]].Collected = true;
             Remaining -= MatchCount - inSlots;
-            State = Remaining == 0 && _slots.Count == 0 ? ScrapRoundState.Won : ScrapRoundState.Playing;
+            UpdateState();
             return group;
         }
     }

@@ -18,6 +18,7 @@ namespace GameLogic.GamePlay.CorePlay.View
         {
             Sprite = sprite;
             _vertices = sprite.vertices;
+            _projected = new Vector2[_vertices.Length];
             _triangles = sprite.triangles;
             _bounds = sprite.bounds;
             Side = Mathf.Max(_bounds.size.x, _bounds.size.y);
@@ -32,6 +33,44 @@ namespace GameLogic.GamePlay.CorePlay.View
                 if (Contains(point)) samples.Add(point);
             }
             Samples = samples.ToArray();
+        }
+
+        // 容器必须完全露出。把上层网格投影到容器局部空间，逐对检测三角形，
+        // 避免稀疏采样漏掉边角相交。仅在布局或邻居位置变化时计算。
+        private readonly Vector2[] _projected;
+
+        public bool Intersects(ScrapSpriteShape other, Matrix4x4 toOther)
+        {
+            for (int i = 0; i < _vertices.Length; i++)
+                _projected[i] = toOther.MultiplyPoint3x4(_vertices[i]);
+
+            for (int i = 0; i < _triangles.Length; i += 3)
+            {
+                Vector2 a = _projected[_triangles[i]];
+                Vector2 b = _projected[_triangles[i+1]];
+                Vector2 c = _projected[_triangles[i+2]];
+                for (int j = 0; j < other._triangles.Length; j += 3)
+                {
+                    Vector2 d = other._vertices[other._triangles[j]];
+                    Vector2 e = other._vertices[other._triangles[j+1]];
+                    Vector2 f = other._vertices[other._triangles[j+2]];
+                    if (!Separated(a,b,c,d,e,f) && !Separated(d,e,f,a,b,c)) return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool Separated(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Vector2 e, Vector2 f)
+        {
+            // 两个三角形只接触、没有面积重叠时，允许拾取。
+            bool Outside(Vector2 start, Vector2 end, Vector2 inside)
+            {
+                Vector2 edge = end - start;
+                float sign = Mathf.Sign(Cross(edge,inside-start));
+                return sign * Cross(edge,d-start) <= 0 && sign * Cross(edge,e-start) <= 0 &&
+                       sign * Cross(edge,f-start) <= 0;
+            }
+            return Outside(a,b,c) || Outside(b,c,a) || Outside(c,a,b);
         }
 
         public bool Contains(Vector2 point)

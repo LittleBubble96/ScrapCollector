@@ -6,9 +6,92 @@ using TEngine;
 using TMPro;
 using UnityEngine;
 using RTLTMPro;
+using DG.Tweening;
+using Ease = DG.Tweening.Ease;
 
 namespace GameLogic
 {
+    internal sealed class ContainerFlight
+    {
+        public Sequence Animation;
+        public Sprite Sprite;
+        public Vector2 Screen;
+        public float Pixels, Angle;
+        public int Count;
+    }
+
+    // 不创建额外窗口。计数条、飞行图标和文字都在本局 HUD 中复用。
+    internal sealed class ContainerTray : ClaySurface
+    {
+        readonly RectTransform panel, tray, flyer;
+        readonly UnityEngine.UI.Image icon, flying;
+        readonly TMP_Text count;
+        Canvas canvas;
+
+        public ContainerTray(RectTransform parent, TMP_FontAsset labelFont, Sprite background)
+        {
+            panel = parent;
+            font = labelFont;
+            art["tray"] = background;
+            tray = Pic(panel,"PickupTray","tray",0,0,234,110,true).rectTransform;
+            tray.anchorMin = tray.anchorMax = new Vector2(1,.5f);
+            icon = Pic(tray,"Icon",null,63,54,92,92);
+            count = Text(tray,"Count","×0",166,54,102,42);
+            flying = Pic(panel,"FlyingBox",null,0,0,1,1);
+            icon.preserveAspect = flying.preserveAspect = true;
+            flyer = flying.rectTransform;
+            flyer.anchorMin = flyer.anchorMax = Vector2.one*.5f;
+            Hide();
+        }
+
+        public void Hide()
+        {
+            tray.gameObject.SetActive(false);
+            flyer.gameObject.SetActive(false);
+            icon.sprite = flying.sprite = null;
+        }
+
+        public void Play(ContainerFlight flight)
+        {
+            // 预加载时窗口还可能没有挂到正式画布上。
+            if (!canvas) canvas = panel.GetComponentInParent<Canvas>(true).rootCanvas;
+            Camera camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(panel,flight.Screen,camera,out var start);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(panel,flight.Screen+Vector2.right*flight.Pixels,camera,out var right);
+            float scale = Mathf.Min(1f,panel.rect.width/1080f);
+            float inset = (Screen.width-Screen.safeArea.xMax)*panel.rect.width/Screen.width;
+            float endX = -129*scale-inset;
+            float y = panel.rect.height*.16f;
+            tray.anchoredPosition = new Vector2(144*scale,y);
+            tray.localScale = Vector3.one*scale;
+            icon.sprite = flying.sprite = flight.Sprite;
+            icon.rectTransform.localScale = Vector3.one;
+            count.text = "×"+flight.Count;
+            flyer.anchoredPosition = start;
+            flyer.sizeDelta = Vector2.one*Vector2.Distance(start,right);
+            flyer.localEulerAngles = Vector3.forward*flight.Angle;
+            flyer.localScale = Vector3.one;
+            tray.gameObject.SetActive(true);
+            flyer.gameObject.SetActive(true);
+
+            var target = new Vector2(panel.rect.width*.5f+endX-54*scale,y);
+            var seq = flight.Animation;
+            seq.Append(tray.DOAnchorPosX(endX,.18f).SetEase(Ease.OutCubic));
+            seq.Append(flyer.DOAnchorPos(target,.30f).SetEase(Ease.InOutSine));
+            seq.Join(flyer.DOSizeDelta(Vector2.one*(92*scale),.30f));
+            seq.Join(flyer.DOLocalRotate(Vector3.zero,.30f));
+            seq.AppendCallback(() =>
+            {
+                flyer.gameObject.SetActive(false);
+                count.text = "×"+(flight.Count+1);
+            });
+            seq.Append(icon.rectTransform.DOPunchScale(Vector3.one*.22f,.22f,2));
+            seq.AppendInterval(.38f);
+            seq.Append(tray.DOAnchorPosX(144*scale,.18f).SetEase(Ease.InCubic));
+            seq.OnKill(Hide);
+        }
+    }
+
     /// <summary>
     /// CorePlay 的 Canvas UI 管理 —— 通过 IGamePlay 接口获取数据，不依赖具体实现
     /// </summary>
@@ -30,6 +113,10 @@ namespace GameLogic
         private RTLTextMeshPro _submitBtnText;
 
         private XYButton _submitButton;
+        private ReviveSurface _revivePopup;
+        private ContainerTray _tray;
+        private GameObject _propsRoot;
+        private bool _reviving;
         private bool _guideRequested;
         
 
@@ -84,7 +171,16 @@ namespace GameLogic
             });
             _submitBtnText = FindChildComponent<RTLTextMeshPro>(Footer + "m_SubmitRoot/m_SubmitText");
             _submitButton = CreateWidget<XYButton>(Footer + "m_SubmitRoot");
+            _propsRoot = FindChildComponent<Transform>(Footer + "m_PropsRoot").gameObject;
             _toastRoot = FindChildComponent<Transform>("Panel/m_ToastRoot");
+            var traySkin = FindChildComponent<UnityEngine.UI.Image>(Header + "EnergyRoot/energy-bg").sprite;
+            _tray = new ContainerTray((RectTransform)_header.parent,_titleDesText.font,traySkin);
+            _revivePopup = new ReviveSurface((RectTransform)_header.parent, _titleDesText.font,
+                payCoins => ReviveAsync(payCoins).Forget(), () =>
+                {
+                    if (!_reviving) GameManager.Instance.ReturnToOrders();
+                });
+            _toastRoot.SetAsLastSibling();
             _toastTmp = FindChildComponent<RTLTextMeshPro>("Panel/m_ToastRoot/UIToastEffect/bg/m_text");
             _motivationPos = FindChildComponent<Transform>("Panel/Layout/MotivationPos");
             _layoutWidget = CreateWidget<CorePlayLayoutWidget>("Panel/Layout");
@@ -99,18 +195,41 @@ namespace GameLogic
         
         // ================ 初始化 ================
 
-        private void OnSubmit()
+        private async UniTask ReviveAsync(bool payCoins)
         {
-            if (_scrapRound != null)
+            var round = _scrapRound;
+            if (_reviving || round?.State != ScrapRoundState.Full) return;
+            if (payCoins && PropDefine.CoinCount < GameDefine.PropTipCoinCost)
             {
-                if (PropDefine.Energy == 0)
-                {
-                    ShowResultTip(false, "体力不足，点击闪电旁的加号补充");
-                    return;
-                }
-                GameManager.Instance.RetryScrapRound();
+                ShowResultTip(false, "金币不足");
                 return;
             }
+            int version = OpenVersion;
+            _reviving = true;
+            try
+            {
+                if (!payCoins)
+                {
+                    if (!AdSystem.IsAdAvailable(AdIds.Tip))
+                    {
+                        AdSystem.Preload(AdIds.Tip);
+                        ShowResultTip(false, "广告加载中，稍后再试");
+                        return;
+                    }
+                    if (!await AdSystem.ShowRewardedAdAsync(AdIds.Tip)) return;
+                }
+                if (IsOpen && OpenVersion == version && _scrapRound == round &&
+                    GameManager.Instance.TryReviveScrapRound(round, payCoins)) RefreshScrapHud();
+            }
+            finally
+            {
+                _reviving = false;
+            }
+        }
+
+        private void OnSubmit()
+        {
+            if (_scrapRound != null) return;
             GameManager.Instance.CurrentView.OnSubmitClicked();
         }
 
@@ -120,6 +239,7 @@ namespace GameLogic
             AddUIEvent<bool, string, string>(EventDefine.Event_AnswerSubmitted, OnAnswerSubmitted);
             AddUIEvent<int>(EventDefine.Event_LevelCompleted, OnMotivationLevelCompleted);
             AddUIEvent(EventDefine.Event_PropResetDone, OnPropResetDone);
+            AddUIEvent<ContainerFlight>(EventDefine.Event_ContainerPickup,flight=>_tray.Play(flight));
             AddUIEvent(EventDefine.Event_ScrapRoundChanged, RefreshScrapHud);
         }
         
@@ -131,6 +251,8 @@ namespace GameLogic
             _lastMotivationKey = null;
             var corePlay = GameManager.Instance.CurrentGamePlay as CorePlayGamePlay;
             _scrapRound = corePlay?.Scrap;
+            _propsRoot.SetActive(true);
+            _revivePopup.Show(false);
             _lastObservedAnswerCount = corePlay?.FoundAnswerIndices.Count ?? 0;
             _submitButton.gameObject.SetActive(_scrapRound == null);
             _toastRoot.gameObject.SetActive(false);
@@ -163,6 +285,7 @@ namespace GameLogic
             _panelSize = ((RectTransform)_header.parent).rect.size;
             float scale = Mathf.Clamp(_panelSize.x / 1080f, 0.01f, 1f);
             _header.localScale = _footer.localScale = Vector3.one * scale;
+            _revivePopup.Resize(_panelSize);
             _toastRoot.localScale = Vector3.one * scale;
         }
 
@@ -212,9 +335,10 @@ namespace GameLogic
             var order = ConfigSystem.Instance.Tables.TbOrder.GetOrDefault(GameManager.Instance.Collection.activeOrder);
             _levelNameText.text = order != null ? order.Title : $"第 {GameManager.Instance.CurrentGamePlay.CurrentLevelId} 单";
             bool full = _scrapRound.State == ScrapRoundState.Full;
-            _titleDesText.text = full ? "槽位已满" : $"剩余 {_scrapRound.Remaining}";
-            _submitBtnText.text = "重试 -1体力";
-            _submitButton.gameObject.SetActive(full);
+            _titleDesText.text = full ? "槽位已满" :
+                _scrapRound.Remaining == 0 && _scrapRound.BoxesLeft > 0
+                    ? $"待拾取 {_scrapRound.BoxesLeft}" : $"剩余 {_scrapRound.Remaining}";
+            _revivePopup.Show(full);
         }
 
         private void RefreshText()
@@ -391,6 +515,7 @@ namespace GameLogic
 
         protected override void OnClose()
         {
+            _tray.Hide();
             HideMotivation();
             AdSystem.ExitPage(AdIds.Tip, AdIds.Next);
             GameModule.UI.CloseUI<UIGuide>();

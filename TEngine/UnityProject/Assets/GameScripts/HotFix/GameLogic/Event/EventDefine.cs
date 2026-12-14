@@ -24,6 +24,7 @@ namespace GameLogic
 
         /// <summary>Character 渲染区布局数据更新事件，携带 ContentViewLayoutData（可用宽高，世界坐标）</summary>
         public static int Event_CharacterLayoutUpdate = "Event_CharacterLayoutUpdate".GetHashCode();
+        public static int Event_ContainerPickup = "Event_ContainerPickup".GetHashCode();
         public static int Event_ScrapRoundChanged = "Event_ScrapRoundChanged".GetHashCode();
 
         /// <summary>道具提示高亮笔画事件，携带 List&lt;int&gt;（需要高亮的笔画索引列表）</summary>

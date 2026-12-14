@@ -7,7 +7,9 @@
     "capacity": 20,
     "types": 6,
     "parcel": 25,
-    "safe": 5
+    "safe": 5,
+    "largeSafe": 2,
+    "maxPerType": 2
   },
   {
     "id": 2,
@@ -17,7 +19,9 @@
     "capacity": 23,
     "types": 8,
     "parcel": 40,
-    "safe": 10
+    "safe": 10,
+    "largeSafe": 4,
+    "maxPerType": 2
   },
   {
     "id": 3,
@@ -27,7 +31,9 @@
     "capacity": 26,
     "types": 10,
     "parcel": 55,
-    "safe": 20
+    "safe": 20,
+    "largeSafe": 7,
+    "maxPerType": 3
   },
   {
     "id": 4,
@@ -37,6 +43,8 @@
     "capacity": 27,
     "types": 10,
     "parcel": 70,
-    "safe": 35
+    "safe": 35,
+    "largeSafe": 10,
+    "maxPerType": 3
   }
 ]

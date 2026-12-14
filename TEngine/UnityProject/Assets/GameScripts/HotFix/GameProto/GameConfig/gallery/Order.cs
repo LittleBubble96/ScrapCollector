@@ -24,6 +24,8 @@ public sealed partial class Order : Luban.BeanBase
         Types = _buf.ReadInt();
         Parcel = _buf.ReadInt();
         Safe = _buf.ReadInt();
+        LargeSafe = _buf.ReadInt();
+        MaxPerType = _buf.ReadInt();
     }
 
     public static Order DeserializeOrder(ByteBuf _buf)
@@ -39,6 +41,8 @@ public sealed partial class Order : Luban.BeanBase
     public readonly int Types;
     public readonly int Parcel;
     public readonly int Safe;
+    public readonly int LargeSafe;
+    public readonly int MaxPerType;
    
     public const int __ID__ = -710691438;
     public override int GetTypeId() => __ID__;
@@ -58,6 +62,8 @@ public sealed partial class Order : Luban.BeanBase
         + "types:" + Types + ","
         + "parcel:" + Parcel + ","
         + "safe:" + Safe + ","
+        + "largeSafe:" + LargeSafe + ","
+        + "maxPerType:" + MaxPerType + ","
         + "}";
     }
 }

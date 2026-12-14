@@ -211,15 +211,18 @@ namespace GameLogic
         public bool ChangingOrder => _isStartingLevel;
         public UniTask StartOrder(int id)
         {
-            if (id <= 0 || Collection.HasRewards || (Collection.activeOrder != 0 && Collection.activeOrder != id))
+            if (id <= 0 || Collection.HasRewards)
                 return UniTask.CompletedTask;
-            return StartCorePlay(HomeLevelId, Collection.activeOrder == 0 ? "order" : "resume", id);
+            return StartCorePlay(HomeLevelId, Collection.activeOrder != id ? "order" : "resume", id);
         }
 
         private async UniTask StartCorePlay(int levelId, string entry, int orderId = 0)
         {
             if (_isStartingLevel || !IsLevelUnlocked(levelId)) return;
-            bool charge = orderId > 0 && Collection.activeOrder == 0;
+            // 选单时保留旧局，只有确认另一单才扣体力。加载失败恢复原棋盘。
+            int previousOrder = Collection.activeOrder;
+            var previousBoard = Collection.board;
+            bool charge = orderId > 0 && previousOrder != orderId;
             int cost = charge ? ConfigSystem.Instance.Tables.TbRule.Get(1).Cost : 0;
             if (cost > PropDefine.Energy) return;
             _isStartingLevel = true;
@@ -246,8 +249,8 @@ namespace GameLogic
                     if (!started && charge)
                     {
                         _cacheManager.CacheData.gamePropData.spentEnergy -= cost;
-                        Collection.activeOrder = 0;
-                        Collection.board = null;
+                        Collection.activeOrder = previousOrder;
+                        Collection.board = previousBoard;
                         _cacheManager.Save();
                     }
                 }
@@ -288,7 +291,7 @@ namespace GameLogic
             if (Collection.activeOrder > 0)
             {
                 if (_corePlayGamePlay.Scrap?.State != ScrapRoundState.Won) return;
-                Collection.Complete(ConfigSystem.Instance.Tables, _cacheManager.CacheData.gamePropData, new System.Random());
+                Collection.Complete(ConfigSystem.Instance.Tables, _cacheManager.CacheData.gamePropData, _corePlayGamePlay.Scrap.PickedBoxes);
                 _cacheManager.Save();
                 ShowFinishAfterAnimationAsync(levelId, false).Forget();
                 return;
@@ -388,6 +391,23 @@ namespace GameLogic
                 GameModule.UI.ShowUIAsync<UICorePlay>();
         }
 
+        internal bool TryReviveScrapRound(ScrapRound round, bool payCoins)
+        {
+            var view = CurrentView?.ScrapView;
+            if (round == null || round != _corePlayGamePlay.Scrap || round.State != ScrapRoundState.Full ||
+                view == null || !view.CanUseTool(round, ScrapTool.Remove) || Collection.board == null) return false;
+            if (payCoins && PropDefine.CoinCount < GameDefine.PropTipCoinCost) return false;
+
+            // 移除会立即更新槽位。沿用上次落定的桶内坐标，让动画中断也能恢复。
+            var poses = Collection.board.poses;
+            view.UseTool(ScrapTool.Remove);
+            Collection.board = round.Snapshot(poses);
+            // 金币接口会保存整份存档，盘面和余额在同一次写入生效。
+            if (payCoins) PropDefine.UseCoin(GameDefine.PropTipCoinCost, "scrap_revive");
+            else _cacheManager.Save();
+            return true;
+        }
+
         public void RetryScrapRound()
         {
             if (_corePlayGamePlay.Scrap?.State != ScrapRoundState.Full || PropDefine.Energy <= 0) return;
@@ -402,7 +422,11 @@ namespace GameLogic
         }
 
         /// <summary>返回主界面</summary>
-        public void ReturnToHome()
+        public void ReturnToHome() => LeaveRound(false);
+
+        internal void ReturnToOrders() => LeaveRound(true);
+
+        private void LeaveRound(bool showOrders)
         {
             _finishDelayCancellation?.Cancel();
             BiMgr.LeaveLevelForHome(_corePlayGamePlay.CompletedGroupCount);
@@ -414,7 +438,7 @@ namespace GameLogic
             GameModule.UI.CloseUI<UICorePlay>();
             GameModule.UI.CloseUI<UIFinish>();
             GameModule.UI.CloseUI<UISelectLevel>();
-            GameModule.UI.ShowUIAsync<UIHome>();
+            GameModule.UI.ShowUIAsync<UIHome>(showOrders);
             
             Log.Info("[GameManager] 返回主界面");
         }

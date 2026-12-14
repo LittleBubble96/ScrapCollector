@@ -28,7 +28,10 @@ namespace GameLogic
             GameEvent.Send(EventDefine.Event_UITopUpdate,new UITopData(showCoin:false,showBack:false));
             AdSystem.EnterPage(AdIds.Tip);
             _surface.RefreshHome();
-            _surface.ShowPending();
+            if (UserDatas is { Length: > 0 } && UserDatas[0] is true && !GameManager.Instance.Collection.HasRewards)
+                _surface.ShowOrders();
+            else
+                _surface.ShowPending();
         }
 
         async UniTask Start(int id)

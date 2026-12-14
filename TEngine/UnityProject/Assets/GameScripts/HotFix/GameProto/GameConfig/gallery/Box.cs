@@ -18,6 +18,7 @@ public sealed partial class Box : Luban.BeanBase
     {
         Id = _buf.ReadInt();
         Title = _buf.ReadString();
+        ElementId = _buf.ReadInt();
         Minimum = _buf.ReadInt();
         Maximum = _buf.ReadInt();
         {int n0 = System.Math.Min(_buf.ReadSize(), _buf.Size);Rates = new System.Collections.Generic.List<int>(n0);for(var i0 = 0 ; i0 < n0 ; i0++) { int _e0;  _e0 = _buf.ReadInt(); Rates.Add(_e0);}}
@@ -30,6 +31,7 @@ public sealed partial class Box : Luban.BeanBase
 
     public readonly int Id;
     public readonly string Title;
+    public readonly int ElementId;
     public readonly int Minimum;
     public readonly int Maximum;
     public readonly System.Collections.Generic.List<int> Rates;
@@ -46,6 +48,7 @@ public sealed partial class Box : Luban.BeanBase
         return "{ "
         + "id:" + Id + ","
         + "title:" + Title + ","
+        + "elementId:" + ElementId + ","
         + "minimum:" + Minimum + ","
         + "maximum:" + Maximum + ","
         + "rates:" + Luban.StringUtil.CollectionToString(Rates) + ","

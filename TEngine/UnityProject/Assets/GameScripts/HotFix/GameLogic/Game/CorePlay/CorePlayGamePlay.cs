@@ -156,6 +156,12 @@ namespace GameLogic.GamePlay.CorePlay
                 Scrap = saved?.elements != null && saved.elements.Length > 0 && entry != "retry"
                     ? new ScrapRound(saved)
                     : new ScrapRound(ids, spec.PieceCount, spec.Capacity, UnityEngine.Random.Range(0, int.MaxValue));
+                if (Scrap.SavedLayout?.containersRolled != true)
+                {
+                    Scrap.RollContainers(spec,tables);
+                    // 在异步加载贴图之前锁定本单掉落，即使退出也不重抽。
+                    archive.board = Scrap.Snapshot(Scrap.SavedLayout?.poses);
+                }
                 _foundAnswerIndices.Clear();
                 _isGameRunning = Scrap.State == ScrapRoundState.Playing;
                 BiMgr.LevelStarted(levelId, spec.Title, levelData.baseCharacter, entry,
@@ -327,7 +333,7 @@ namespace GameLogic.GamePlay.CorePlay
         /// <summary>获取当前关卡所需的答案个数</summary>
         public int GetRequiredAnswerCount()
         {
-            if (Scrap != null) return Scrap.Pieces.Count / ScrapRound.MatchCount;
+            if (Scrap != null) return Scrap.OrdinaryCount / ScrapRound.MatchCount;
             if (_currentLevelData == null) return 0;
             // 固定个数模式：数值有效时返回固定值，否则兜底按答案总数
             if (_currentLevelData.answerCountMode == AnswerCountMode.FixedCount

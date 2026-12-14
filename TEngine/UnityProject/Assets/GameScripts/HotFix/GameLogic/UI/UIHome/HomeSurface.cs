@@ -12,44 +12,36 @@ using Object = UnityEngine.Object;
 
 namespace GameLogic
 {
-    // 坐标基准 900 x 1600，中心定位，Y 向下。静态控件在预制体内，列表与陈列按存档复用。
-    internal sealed partial class HomeSurface
+    // 主页、开箱和局内复活共用同一套坐标、九宫格和文字样式。
+    internal abstract class ClaySurface
     {
-        readonly RectTransform root, panel, home, album, modal, nav, decor, header, play;
-        readonly Dictionary<string, Sprite> art = new Dictionary<string, Sprite>();
-        readonly TMP_FontAsset font;
-        readonly Tables tables;
-        readonly GameCacheData data;
-        CollectionData Bag => data.collection;
-        Rule Rules => tables.TbRule.Get(1);
-        public Action<int> StartOrder;
-        public Action Save, Settings, Energy;
-        readonly System.Random random = new System.Random();
-        const string Brown = "6B3518";
-        static readonly string[] Quality = { "绿色", "蓝色", "紫色", "金色", "红色" };
-        static readonly string[] Tints = { "B5E681", "8DD4FF", "D7B1FF", "FFD067", "FF9385" };
-        static readonly string[] Inks = { "406419", "245C94", "783CA5", "9B4C0A", "B6382B" };
-        readonly RectTransform[] tabs = new RectTransform[4];
-        readonly Image[] icons = new Image[4];
-        readonly TMP_Text[] captions = new TMP_Text[4];
-        readonly RectTransform[] dividers = new RectTransform[3];
-        readonly float[] weights = {1,0,0,0}, from = new float[4];
-        int active, page, filter = -1;
-        float transition = 1, toastTime;
-        RectTransform toast;
-        Vector2 lastSize;
-        Rect safe;
+        protected const string Brown = "6B3518";
+        protected readonly Dictionary<string, Sprite> art = new Dictionary<string, Sprite>();
+        protected TMP_FontAsset font;
 
-        static Color ColorOf(string hex)
+        protected void LoadArt(Transform library)
+        {
+            foreach (var image in library.GetComponentsInChildren<Image>(true))
+                if (image.sprite) art[image.sprite.name] = image.sprite;
+        }
+
+        protected void DrawPanel(RectTransform p, string heading, float height)
+        {
+            Pic(p,"Panel","collection-panel",395,height/2,790,height,true);
+            Pic(p,"Plaque","clay-title",395,14,462,136,true);
+            Text(p,"Title",heading,395,10,357,52);
+        }
+
+        protected static Color ColorOf(string hex)
         {
             ColorUtility.TryParseHtmlString("#"+hex, out var c);
             return c;
         }
 
-        static T Component<T>(RectTransform r) where T:Component =>
+        protected static T Component<T>(RectTransform r) where T:Component =>
             r.TryGetComponent<T>(out var t) ? t : r.gameObject.AddComponent<T>();
 
-        static void Place(RectTransform r,float x,float y,float w,float h)
+        protected static void Place(RectTransform r,float x,float y,float w,float h)
         {
             r.anchorMin = r.anchorMax = new Vector2(.5f,1);
             r.pivot = Vector2.one*.5f;
@@ -57,7 +49,7 @@ namespace GameLogic
             r.anchoredPosition = new Vector2(x-r.parent.GetComponent<RectTransform>().sizeDelta.x*.5f,-y);
         }
 
-        static RectTransform Node(RectTransform p,string name,float x,float y,float w,float h)
+        protected static RectTransform Node(RectTransform p,string name,float x,float y,float w,float h)
         {
             name="m_"+name;
             var r=p.Find(name) as RectTransform;
@@ -72,7 +64,7 @@ namespace GameLogic
             return r;
         }
 
-        Image Pic(RectTransform p,string name,string key,float x,float y,float w,float h,
+        protected Image Pic(RectTransform p,string name,string key,float x,float y,float w,float h,
             bool slice=false,string tint="FFFFFF")
         {
             var r=Node(p,name,x,y,w,h);
@@ -91,7 +83,7 @@ namespace GameLogic
             return image;
         }
 
-        TMP_Text Text(RectTransform p,string name,string str,float x,float y,float w,float size,string tint=Brown)
+        protected TMP_Text Text(RectTransform p,string name,string str,float x,float y,float w,float size,string tint=Brown)
         {
             var node=Node(p,name,x,y,w,size*1.55f);
             if(!node.TryGetComponent<TextMeshProUGUI>(out var label))
@@ -115,7 +107,7 @@ namespace GameLogic
             return label;
         }
 
-        static void Bind(RectTransform r, Action onClick)
+        protected static void Bind(RectTransform r, Action onClick)
         {
             if(!r.TryGetComponent<Image>(out var img))
             {
@@ -131,7 +123,7 @@ namespace GameLogic
             b.onClick.AddListener(()=>onClick());
         }
 
-        RectTransform Btn(RectTransform p,string name,string title,float x,float y,float w,float h,Action action)
+        protected RectTransform Btn(RectTransform p,string name,string title,float x,float y,float w,float h,Action action)
         {
             var r=Pic(p,name+"Root","collection-action",x,y,w,h,true).rectTransform;
             Text(r,"Label",title,w/2,h*.44f,w-30,Mathf.Min(50,h*.4f));
@@ -139,10 +131,89 @@ namespace GameLogic
             return r;
         }
 
-        static void HideChildren(Transform p)
+        protected static void HideChildren(Transform p)
         {
             foreach(Transform child in p) child.gameObject.SetActive(false);
         }
+
+    }
+
+    internal sealed class ReviveSurface : ClaySurface
+    {
+        readonly RectTransform overlay;
+        readonly RectTransform card;
+
+        public ReviveSurface(RectTransform parent, TMP_FontAsset labelFont, Action<bool> revive, Action orders)
+        {
+            font = labelFont;
+            LoadArt(parent.Find("m_ClayArt"));
+            overlay = Node(parent,"ReviveRoot",0,0,0,0);
+            overlay.anchorMin = Vector2.zero;
+            overlay.anchorMax = Vector2.one;
+            overlay.anchoredPosition = Vector2.zero;
+            var shade = Pic(overlay,"Shade",null,0,0,0,0,false,"160F0BBF");
+            shade.rectTransform.anchorMin = Vector2.zero;
+            shade.rectTransform.anchorMax = Vector2.one;
+            shade.raycastTarget = true;
+
+            card = Node(overlay,"CardRoot",0,0,790,744);
+            card.anchorMin = card.anchorMax = Vector2.one * .5f;
+            card.anchoredPosition = Vector2.down * 32;
+            DrawPanel(card,"槽位已满",744);
+            Pic(card,"Bottle","glass-green",302,163,84,115).rectTransform.localEulerAngles = Vector3.forward * 25;
+            Pic(card,"Corn","corn",395,141,103,116);
+            Pic(card,"Pet","pet",492,163,88,122).rectTransform.localEulerAngles = Vector3.back * 26;
+            Pic(card,"Bin","clay-bin",395,298,200,113);
+            Pic(card,"Arrow","clay-down",395,239,78,72);
+            Text(card,"Hint","退回最后3件，继续本单",395,397,710,44);
+            Choice("Coin","collection-action","clay-coin",GameDefine.PropTipCoinCost+"金币复活",204,()=>revive(true));
+            Choice("Ad","clay-green","clay-video","看广告复活",586,()=>revive(false));
+            var change = Pic(card,"Orders","clay-secondary",395,648,380,95,true);
+            Text(change.rectTransform,"Label","重新选择订单",190,45,350,39);
+            Bind(change.rectTransform,orders);
+            Show(false);
+        }
+
+        void Choice(string name,string skin,string icon,string label,float x,Action action)
+        {
+            var r = Pic(card,name,skin,x,516,354,117,true).rectTransform;
+            Pic(r,"Icon",icon,63,55,66,66);
+            Text(r,"Label",label,217,54,241,37,name=="Ad"?"364710":Brown);
+            Bind(r,action);
+        }
+
+        public void Resize(Vector2 size)
+        {
+            card.localScale = Vector3.one * Mathf.Min(size.x / 900f, size.y / 930f);
+        }
+
+        public void Show(bool visible) => overlay.gameObject.SetActive(visible);
+    }
+
+    // 坐标基准 900 x 1600，中心定位，Y 向下。静态控件在预制体内，列表与陈列按存档复用。
+    internal sealed partial class HomeSurface : ClaySurface
+    {
+        readonly RectTransform root, panel, home, album, modal, nav, decor, header, play;
+        readonly Tables tables;
+        readonly GameCacheData data;
+        CollectionData Bag => data.collection;
+        Rule Rules => tables.TbRule.Get(1);
+        public Action<int> StartOrder;
+        public Action Save, Settings, Energy;
+        readonly System.Random random = new System.Random();
+        static readonly string[] Quality = { "绿色", "蓝色", "紫色", "金色", "红色" };
+        static readonly string[] Tints = { "B5E681", "8DD4FF", "D7B1FF", "FFD067", "FF9385" };
+        static readonly string[] Inks = { "406419", "245C94", "783CA5", "9B4C0A", "B6382B" };
+        readonly RectTransform[] tabs = new RectTransform[5];
+        readonly Image[] icons = new Image[5];
+        readonly TMP_Text[] captions = new TMP_Text[5];
+        readonly RectTransform[] dividers = new RectTransform[4];
+        readonly float[] weights = {1,0,0,0,0}, from = new float[5];
+        int active, page, filter = -1;
+        float transition = 1, toastTime;
+        RectTransform toast;
+        Vector2 lastSize;
+        Rect safe;
 
         public HomeSurface(RectTransform root, Tables tables, GameCacheData data)
         {
@@ -150,8 +221,7 @@ namespace GameLogic
             this.tables=tables;
             this.data=data;
             var library=root.Find("m_ArtRoot");
-            foreach(var img in library.GetComponentsInChildren<Image>(true))
-                if(img.sprite) art.Add(img.sprite.name,img.sprite);
+            LoadArt(library);
             font=library.GetComponentInChildren<TMP_Text>(true).font;
             panel=Node(root,"ViewportRoot",0,0,900,1600);
             home=Node(panel,"HomeRoot",450,800,900,1600);
@@ -160,7 +230,7 @@ namespace GameLogic
             yard.raycastTarget=false;
             decor=Node(home,"DisplayRoot",450,747,900,1600);
             header=Node(home,"HeaderRoot",450,75,900,150);
-            Bind(Pic(header,"Settings","btn-setting",63,76,86,86).rectTransform,()=>Settings?.Invoke());
+            Bind(Pic(header,"Settings","clay-settings",63,76,86,86).rectTransform,()=>Settings?.Invoke());
             play=Btn(home,"Order","接取订单",450,1298,512,134,OpenOrders);
             album=Node(panel,"AlbumRoot",450,800,900,1600);
             nav=Node(panel,"NavRoot",450,1480,900,240);
@@ -168,6 +238,19 @@ namespace GameLogic
             toast=Node(panel,"ToastRoot",450,1180,720,110);
             toast.gameObject.SetActive(false);
             modal.gameObject.SetActive(false);
+            warehouse = Node(panel,"WarehouseRoot",450,800,900,1600);
+            warehouse.SetSiblingIndex(album.GetSiblingIndex()+1);
+            warehouse.gameObject.SetActive(false);
+            warehouseTips = (RectTransform)panel.Find("UIWarehouseTips");
+            collectibleTips = (RectTransform)panel.Find("UICollectibleTips");
+            boxName = warehouseTips.Find("m_Name").GetComponent<TMP_Text>();
+            boxDescription = warehouseTips.Find("m_Description").GetComponent<TMP_Text>();
+            itemName = collectibleTips.Find("m_Name").GetComponent<TMP_Text>();
+            itemValue = collectibleTips.Find("m_Value").GetComponent<TMP_Text>();
+            itemProgress = collectibleTips.Find("m_Progress").GetComponent<TMP_Text>();
+            Bind((RectTransform)warehouseTips.Find("m_Open"),OpenSelectedBox);
+            Bind(Node(warehouse,"Dismiss",450,788,900,1256),HideTips);
+            Bind(album,HideTips);
             BuildTabs();
             RefreshHome();
             DrawAlbum();
@@ -227,16 +310,17 @@ namespace GameLogic
         void BuildTabs()
         {
             Pic(nav,"Bar","collection-panel",450,203,920,300,true);
-            string[] keys={"cottage","task","book","bag"}, names={"主页","任务","藏品屋","商店"};
-            for(int i=0;i<4;i++)
+            string[] keys={"cottage","task","warehouse","book","bag"}, names={"主页","任务","仓库","藏品屋","商店"};
+            for(int i=0;i<tabs.Length;i++)
             {
                 int k=i;
                 tabs[i]=Node(nav,"Tab"+i+"Root",0,129,198,211);
                 Bind(tabs[i],()=>Switch(k));
                 icons[i]=Pic(tabs[i],"Icon","nav-"+keys[i],99,92,108,96);
                 captions[i]=Text(tabs[i],"Label",names[i],99,166,182,40.8f);
-                if(i<3)dividers[i]=Pic(nav,"Line"+i,null,0,144,2,93,false,"AB61294D").rectTransform;
+                if(i<dividers.Length)dividers[i]=Pic(nav,"Line"+i,null,0,144,2,93,false,"AB61294D").rectTransform;
             }
+            warehouseDot = Pic(icons[2].rectTransform,"Unread","clay-stat",96,12,21,21,true,"FF453C").gameObject;
             LayoutTabs();
         }
 
@@ -245,10 +329,10 @@ namespace GameLogic
             float t=transition-1;
             float eased=1+t*t*(2.15f*t+1.15f);
             float left=0;
-            for(int i=0;i<4;i++)
+            for(int i=0;i<tabs.Length;i++)
             {
                 float v=weights[i]=Mathf.LerpUnclamped(from[i],i==active?1:0,eased);
-                float width=198+108*v;
+                float width=160+100*v;
                 Place(tabs[i],left+width/2,130,width,214);
                 left+=width;
                 float z=1+.3f*v;
@@ -257,20 +341,26 @@ namespace GameLogic
                 captions[i].rectTransform.anchoredPosition=new Vector2(0,-168+13*v);
                 captions[i].rectTransform.localScale=Vector3.one*((1+.2f*v)/1.2f);
                 captions[i].color=Color.Lerp(ColorOf("92572B"),ColorOf(Brown),v);
-                if(i<3)dividers[i].anchoredPosition=new Vector2(left-450,-144);
+                if(i<dividers.Length)dividers[i].anchoredPosition=new Vector2(left-450,-144);
             }
         }
 
         void Switch(int tab)
         {
+            HideTips();
             if(tab==active)return;
-            if(tab==1||tab==3){Toast("暂未开放");return;}
-            Array.Copy(weights,from,4);
+            if(tab==1||tab==4){Toast("暂未开放");return;}
+            Array.Copy(weights,from,tabs.Length);
             active=tab;
             transition=0;
-            home.gameObject.SetActive(tab==0);
-            album.gameObject.SetActive(tab==2);
-            if(tab==0)RefreshHome(); else DrawAlbum();
+            home.gameObject.SetActive(tab==0 || tab==2);
+            play.gameObject.SetActive(tab==0);
+            decor.gameObject.SetActive(tab==0);
+            warehouse.gameObject.SetActive(tab==2);
+            album.gameObject.SetActive(tab==3);
+            if(tab==0) RefreshHome();
+            if(tab==2) DrawWarehouse();
+            if(tab==3) DrawAlbum();
         }
 
         public void Tick()
@@ -290,9 +380,10 @@ namespace GameLogic
         }
         public void RefreshHome()
         {
+            warehouseDot.SetActive(Bag.unreadBoxes);
             var wallet=data.gamePropData;
-            Stat("Energy",217,177,"energy-icon",(PropDefine.MaxEnergy-wallet.spentEnergy)+"/"+PropDefine.MaxEnergy,()=>Energy?.Invoke());
-            Stat("Coins",452,228,"prop-coin-icon",wallet.coinCount.ToString("N0"),()=>Toast("暂未开放"));
+            Stat("Energy",217,177,"clay-energy",(PropDefine.MaxEnergy-wallet.spentEnergy)+"/"+PropDefine.MaxEnergy,()=>Energy?.Invoke());
+            Stat("Coins",452,228,"clay-coin",wallet.coinCount.ToString("N0"),()=>Toast("暂未开放"));
             Text(play,"Label",Bag.activeOrder>0?"继续订单":"接取订单",256,59,445,51);
             HideChildren(decor);
             foreach(var item in tables.TbCollectible.DataList)
@@ -323,10 +414,10 @@ namespace GameLogic
 
         void Stat(string name,float x,float w,string key,string value,Action action)
         {
-            var r=Pic(header,name+"Root","prop-label-bg",x,75,w,78,true).rectTransform;
+            var r=Pic(header,name+"Root","clay-stat",x,75,w,78,true).rectTransform;
             Pic(r,"Icon",key,19,37,72,78);
             Text(r,"Value",value,w/2,37,w-102,36);
-            Pic(r,"Plus","energy-add",w-27,37,54,54);
+            Pic(r,"Plus","clay-plus",w-27,37,54,54);
             Bind(r,action);
         }
 
@@ -385,13 +476,136 @@ namespace GameLogic
             }
         }
 
+        // 两套提示各自绑定预制体里的字段，文字和按钮位置由各自的预制体决定。
+        readonly RectTransform warehouse, warehouseTips, collectibleTips;
+        readonly TMP_Text boxName, boxDescription, itemName, itemValue, itemProgress;
+        RectTransform selection, selectedSlot;
+        GameObject warehouseDot;
+        int selectedBox;
+
+        static string BoxIcon(int id) => id switch
+        {
+            1 => "parcel-large",
+            2 => "safe-small",
+            _ => "safe-large"
+        };
+
+        static string BoxName(Box box) => box.Id switch
+        {
+            1 => "大快递盒",
+            2 => "小保险箱",
+            3 => "大保险箱",
+            _ => box.Title
+        };
+
+        void HideTips()
+        {
+            selectedSlot = null;
+            warehouseTips.gameObject.SetActive(false);
+            collectibleTips.gameObject.SetActive(false);
+            if (selection) selection.gameObject.SetActive(false);
+        }
+
+        // 使用视口坐标，靠近左右边缘时只移动气泡，箭头始终对准选中格。
+        bool SelectSlot(RectTransform slot, RectTransform bubble)
+        {
+            bool same = selectedSlot == slot;
+            HideTips();
+            if (same) return false;
+            selectedSlot = slot;
+            Vector2 center = panel.InverseTransformPoint(slot.position);
+            Vector2 size = slot.rect.size;
+            if (!selection)
+                selection = Pic(panel,"Selected","tips-selected",0,0,1,1,true).rectTransform;
+            selection.gameObject.SetActive(true);
+            selection.SetSiblingIndex(bubble.GetSiblingIndex());
+            Place(selection,450+center.x,800-center.y,size.x+6,size.y+6);
+            float half = bubble.rect.width / 2;
+            float x = Mathf.Clamp(center.x,half-428,428-half);
+            float height = bubble.rect.height;
+            float direction = center.y-size.y/2-height-26 < -590 ? 1 : -1;
+            bubble.anchoredPosition = new Vector2(x,center.y+direction*(size.y/2+26+height/2));
+            var tail = (RectTransform)bubble.Find("m_Tail");
+            tail.anchoredPosition = new Vector2(center.x-x,-direction*(height/2+10));
+            tail.localScale = new Vector3(1,-direction,1);
+            bubble.gameObject.SetActive(true);
+            return true;
+        }
+
+        void ShowCollectibleTip(RectTransform slot, Collectible item)
+        {
+            if (!SelectSlot(slot,collectibleTips)) return;
+            itemName.text = Quality[item.Quality]+"  "+item.Title;
+            itemName.color = ColorOf(Inks[item.Quality]);
+            itemValue.text = "收藏价值  "+item.Price.ToString("N0");
+            int level = Bag.Level(item.Id,Rules);
+            int target = Rules.Thresholds[Math.Min(level,Rules.Thresholds.Count-1)];
+            itemProgress.text = (level==Rules.Thresholds.Count ? "已满级" : "等级 "+level)
+                +"    收集 "+Bag.Count(item.Id)+" / "+target;
+            Bind((RectTransform)collectibleTips.Find("m_Detail"),()=>Detail(item));
+        }
+
+        void ShowWarehouseTip(RectTransform slot, Box box)
+        {
+            if (!SelectSlot(slot,warehouseTips)) return;
+            selectedBox = box.Id;
+            boxName.text = BoxName(box);
+            boxDescription.text = box.Id switch
+            {
+                2 => "有机会获得稀有藏品",
+                3 => "必得紫色或更高品质藏品",
+                _ => $"可获得 {box.Minimum} 至 {box.Maximum} 件藏品"
+            };
+        }
+
+        void OpenSelectedBox()
+        {
+            var result = Bag.OpenBox(selectedBox,tables,data.gamePropData,random);
+            if (result == null) return;
+            // 先同时保存库存、奖励及回执，重进时只重播搜寻。
+            Save?.Invoke();
+            ShowContents(result);
+        }
+
+        void DrawWarehouse(int restoreBox = 0)
+        {
+            HideTips();
+            if (Bag.unreadBoxes)
+            {
+                Bag.unreadBoxes = false;
+                Save?.Invoke();
+            }
+            warehouseDot.SetActive(false);
+            Pic(warehouse,"Panel","collection-panel",450,797,842,1178,true);
+            Pic(warehouse,"Title","clay-title",450,193,456,132,true);
+            Text(warehouse,"Heading","仓库",450,188,330,53);
+            var stock = Bag.boxes.GroupBy(id=>id).OrderBy(group=>group.Key).ToArray();
+            for (int i=0;i<24;i++)
+            {
+                var slot = Node(warehouse,"Cell"+i,153+i%4*198,373+i/4*181,183,176);
+                HideChildren(slot);
+                Pic(slot,"Frame","clay-cell",91.5f,88,183,176,true);
+                if (i>=stock.Length)
+                {
+                    Bind(slot,HideTips);
+                    continue;
+                }
+                var box = tables.TbBox.Get(stock[i].Key);
+                Pic(slot,"Icon",BoxIcon(box.Id),91,75,150,129);
+                Text(slot,"Count","×"+stock[i].Count(),131,149,87,31);
+                Bind(slot,()=>ShowWarehouseTip(slot,box));
+                if (box.Id==restoreBox) ShowWarehouseTip(slot,box);
+            }
+        }
+
         void DrawAlbum()
         {
+            HideTips();
             var tile=Pic(album,"Tiles","alley-paving",450,800,940,3500);
             tile.type=Image.Type.Tiled;
             tile.pixelsPerUnitMultiplier=tile.sprite.rect.width/(450f*(tile.sprite.pixelsPerUnit/100f));
             Pic(album,"Panel","collection-panel",450,781,834,1170,true);
-            Pic(album,"Title","order-bg",450,169,415,142,true);
+            Pic(album,"Title","clay-title",450,169,415,142,true);
             Text(album,"Heading","藏品屋",450,166,292,59);
             var back=Pic(album,"Back","btn-arrow",87,93,96,96);
             back.rectTransform.localScale=new Vector3(-1,1,1);
@@ -402,13 +616,13 @@ namespace GameLogic
             Text(album,"Rank","小屋 "+(1+xp/step)+" 级",185,288,207,42);
             Progress(album,299,288,388,full?1:xp%step/(float)step);
             Text(album,"Experience",full?"已满级":(xp%step)+" / "+step,754,289,129,33);
-            Pic(album,"Stats","prop-label-bg",450,365,738,71,true,"FFE2A8");
+            Pic(album,"Stats","clay-stat",450,365,738,71,true,"FFE2A8");
             Text(album,"Lit","已点亮   "+items.Count(i=>Bag.Count(i.Id)>0)+" / "+items.Count,244,361,310,32);
             Text(album,"Value","收藏估值   "+items.Sum(i=>(long)Bag.Count(i.Id)*i.Price).ToString("N0"),610,361,380,32);
             for(int j=0;j<6;j++)
             {
                 int q=j-1;
-                var t=Pic(album,"Filter"+j+"Root",filter==q?"remain-bg":"prop-label-bg",133+j*126,450,119,73,true);
+                var t=Pic(album,"Filter"+j+"Root",filter==q?"remain-bg":"clay-stat",133+j*126,450,119,73,true);
                 Text(t.rectTransform,"Name",q<0?"全部":Quality[q],59,34,110,32,filter==q?"FFF7C9":q<0?Brown:Inks[q]);
                 Bind(t.rectTransform,()=>{filter=q;page=0;DrawAlbum();});
             }
@@ -422,7 +636,7 @@ namespace GameLogic
                 if(index>=list.Count){slot.gameObject.SetActive(false);continue;}
                 var item=list[index];
                 Card(slot,item);
-                Bind(slot,()=>Detail(item));
+                Bind(slot,()=>ShowCollectibleTip(slot,item));
             }
             Text(album,"Page",(page+1)+" / "+pages,450,1289,185,36);
             for(int dir=-1;dir<=1;dir+=2)

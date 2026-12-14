@@ -11,6 +11,9 @@ namespace GameLogic.Data
     {
         public int[] elements, layers, slots;
         public bool[] collected;
+        // 容器紧跟普通物件存放，沿用同一组位置和拾取标记。旧局首次打开时补生成一次。
+        public int[] containerTypes;
+        public bool containersRolled;
         // 每件物品原桶内的 X、Y、旋转、缩放。槽内物件移回时也需要这些数据。
         public float[] poses;
     }
@@ -28,7 +31,10 @@ namespace GameLogic.Data
         // 配置 ID 是稳定的存档键，零号保留。
         public int[] counts = Array.Empty<int>();
         public int activeOrder, wins, goldDry, redDry, bonusCoins;
-        public bool pendingSummary;
+        public bool pendingSummary, unreadBoxes;
+        // boxes 是永久库存，末尾新增的部分才属于本单结算。
+        public int lastBoxCount;
+        public bool warehouseInitialized;
         public OrderSnapshot board;
         public List<int> boxes = new List<int>();
         public BoxReceipt receipt;
@@ -37,23 +43,31 @@ namespace GameLogic.Data
         {
             counts ??= Array.Empty<int>();
             boxes ??= new List<int>();
+            // 旧版库存只保存待开启的结算箱。迁移一次，避免下一单重复显示旧箱子。
+            if (!warehouseInitialized)
+            {
+                if (pendingSummary) lastBoxCount = boxes.Count;
+                unreadBoxes = boxes.Count > 0;
+                warehouseInitialized = true;
+            }
         }
 
         public int Count(int id) => id < counts.Length ? counts[id] : 0;
         public int Level(int id, Rule rule) => rule.Thresholds.Count(n => Count(id) >= n);
         public bool HasReceipt => receipt != null && receipt.type > 0;
-        public bool HasRewards => pendingSummary || boxes.Count > 0 || HasReceipt;
+        public bool HasRewards => pendingSummary || HasReceipt;
 
-        public bool Complete(Tables tables, GamePropData wallet, Random rng)
+        public bool Complete(Tables tables, GamePropData wallet, IReadOnlyList<int> pickedBoxes)
         {
             if (activeOrder == 0) return false;
-            var order = tables.TbOrder.Get(activeOrder);
             var rule = tables.TbRule.Get(1);
-            if (rng.Next(100) < order.Parcel) boxes.Add(1);
-            if (rng.Next(100) < order.Safe) boxes.Add(2);
+            int before = boxes.Count;
+            boxes.AddRange(pickedBoxes);
             var bonus = tables.TbMilestone.GetOrDefault(wins % rule.Cycle + 1);
             bonusCoins = bonus?.Coins ?? 0;
             if (bonus != null && bonus.Box > 0) boxes.Add(bonus.Box);
+            lastBoxCount = boxes.Count - before;
+            unreadBoxes |= lastBoxCount > 0;
             wallet.coinCount += bonusCoins;
             wins++;
             board = null;
@@ -81,12 +95,13 @@ namespace GameLogic.Data
             return low < p[0] ? 0 : low < p[0]+p[1] ? 1 : 2;
         }
 
-        public BoxReceipt OpenNext(Tables tables, GamePropData wallet, Random rng)
+        public BoxReceipt OpenBox(int idToOpen, Tables tables, GamePropData wallet, Random rng)
         {
             if (HasReceipt) return receipt;
-            if (boxes.Count == 0) return null;
+            int index = boxes.IndexOf(idToOpen);
+            if (index < 0 || pendingSummary) return null;
             var rule = tables.TbRule.Get(1);
-            var box = tables.TbBox.Get(boxes[0]);
+            var box = tables.TbBox.Get(idToOpen);
             int n = rng.Next(box.Minimum, box.Maximum + 1);
             var grades = new int[n];
             for (int i = 0; i < n; i++) grades[i] = Roll(box, rule, i == 0, rng);
@@ -122,7 +137,7 @@ namespace GameLogic.Data
                 goldDry = grades[n-1] >= 3 ? 0 : goldDry + 1;
                 redDry = grades[n-1] >= 4 ? 0 : redDry + 1;
             }
-            boxes.RemoveAt(0);
+            boxes.RemoveAt(index);
             receipt = result;
             return receipt;
         }
