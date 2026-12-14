@@ -1,0 +1,182 @@
+[
+  {
+    "id": "lantern",
+    "name": "红灯笼",
+    "q": 0,
+    "safe": false
+  },
+  {
+    "id": "pinwheel",
+    "name": "彩叶风车",
+    "q": 0,
+    "safe": false
+  },
+  {
+    "id": "bell",
+    "name": "小铜铃",
+    "q": 0,
+    "safe": false
+  },
+  {
+    "id": "hat",
+    "name": "雏菊草帽",
+    "q": 0,
+    "safe": false
+  },
+  {
+    "id": "key",
+    "name": "黄铜钥匙",
+    "q": 0,
+    "safe": false
+  },
+  {
+    "id": "plate",
+    "name": "青鱼瓷盘",
+    "q": 0,
+    "safe": false
+  },
+  {
+    "id": "bear",
+    "name": "蝴蝶结小熊",
+    "q": 0,
+    "safe": false
+  },
+  {
+    "id": "fan",
+    "name": "春花折扇",
+    "q": 0,
+    "safe": false
+  },
+  {
+    "id": "rabbit",
+    "name": "垂耳兔",
+    "q": 0,
+    "safe": false
+  },
+  {
+    "id": "tv",
+    "name": "薄荷小电视",
+    "q": 0,
+    "safe": false
+  },
+  {
+    "id": "camera",
+    "name": "橘子汽水相机",
+    "q": 1,
+    "safe": false
+  },
+  {
+    "id": "radio",
+    "name": "海盐收音机",
+    "q": 1,
+    "safe": false
+  },
+  {
+    "id": "carp",
+    "name": "鲤鱼旗",
+    "q": 1,
+    "safe": false
+  },
+  {
+    "id": "lamp",
+    "name": "煤油灯",
+    "q": 1,
+    "safe": false
+  },
+  {
+    "id": "fox",
+    "name": "白狐面具",
+    "q": 1,
+    "safe": false
+  },
+  {
+    "id": "plane",
+    "name": "红翼飞机",
+    "q": 1,
+    "safe": false
+  },
+  {
+    "id": "kite",
+    "name": "蝴蝶风筝",
+    "q": 1,
+    "safe": false
+  },
+  {
+    "id": "chime",
+    "name": "玉叶风铃",
+    "q": 1,
+    "safe": false
+  },
+  {
+    "id": "clock",
+    "name": "红木挂钟",
+    "q": 2,
+    "safe": false
+  },
+  {
+    "id": "guitar",
+    "name": "木吉他",
+    "q": 2,
+    "safe": false
+  },
+  {
+    "id": "vase",
+    "name": "蓝花陶瓶",
+    "q": 2,
+    "safe": false
+  },
+  {
+    "id": "trumpet",
+    "name": "黄铜小号",
+    "q": 2,
+    "safe": false
+  },
+  {
+    "id": "bike",
+    "name": "薄荷自行车",
+    "q": 2,
+    "safe": false
+  },
+  {
+    "id": "opera",
+    "name": "丹红脸谱",
+    "q": 2,
+    "safe": true
+  },
+  {
+    "id": "gramophone",
+    "name": "金喇叭留声机",
+    "q": 3,
+    "safe": false
+  },
+  {
+    "id": "watch",
+    "name": "机械怀表",
+    "q": 3,
+    "safe": false
+  },
+  {
+    "id": "cat",
+    "name": "黄金招财猫",
+    "q": 3,
+    "safe": false
+  },
+  {
+    "id": "scope",
+    "name": "皇家望远镜",
+    "q": 3,
+    "safe": true
+  },
+  {
+    "id": "temple",
+    "name": "黄金祈福钟",
+    "q": 4,
+    "safe": true
+  },
+  {
+    "id": "ruby",
+    "name": "鸽血红宝石",
+    "q": 4,
+    "safe": false
+  }
+]

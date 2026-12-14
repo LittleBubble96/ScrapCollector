@@ -1,0 +1,785 @@
+{
+  "note": "首期审核稿。坐标以941×1672为基准，原点在左上，x和y为装饰组中心。预留18种后续藏品。",
+  "items": [
+    {
+      "id": "lantern",
+      "name": "红灯笼",
+      "grid": "12",
+      "region": "檐下",
+      "x": 378,
+      "y": 989,
+      "w": 201,
+      "h": 81,
+      "kind": "链",
+      "q": 0,
+      "safe": false,
+      "quality": "绿",
+      "source": "快递箱、保险箱",
+      "art": "图标/lantern.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单件悬挂",
+        "两侧成对",
+        "五件串联"
+      ]
+    },
+    {
+      "id": "pinwheel",
+      "name": "彩叶风车",
+      "grid": "11",
+      "region": "右柱",
+      "x": 886,
+      "y": 840,
+      "w": 74,
+      "h": 225,
+      "kind": "竖",
+      "q": 0,
+      "safe": false,
+      "quality": "绿",
+      "source": "快递箱、保险箱",
+      "art": "图标/pinwheel.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单件悬挂",
+        "上下错落",
+        "多件竖挂"
+      ]
+    },
+    {
+      "id": "bell",
+      "name": "小铜铃",
+      "grid": "11",
+      "region": "檐下",
+      "x": 155,
+      "y": 982,
+      "w": 209,
+      "h": 61,
+      "kind": "链",
+      "q": 0,
+      "safe": false,
+      "quality": "绿",
+      "source": "快递箱、保险箱",
+      "art": "图标/bell.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单件悬挂",
+        "两侧成对",
+        "五件串联"
+      ]
+    },
+    {
+      "id": "hat",
+      "name": "雏菊草帽",
+      "grid": "21",
+      "region": "左墙",
+      "x": 178,
+      "y": 1064,
+      "w": 162,
+      "h": 88,
+      "kind": "双",
+      "q": 0,
+      "safe": false,
+      "quality": "绿",
+      "source": "快递箱、保险箱",
+      "art": "图标/hat.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单件陈列",
+        "左右各一",
+        "三件成组"
+      ]
+    },
+    {
+      "id": "key",
+      "name": "黄铜钥匙",
+      "grid": "11",
+      "region": "檐下",
+      "x": 572,
+      "y": 983,
+      "w": 158,
+      "h": 61,
+      "kind": "链",
+      "q": 0,
+      "safe": false,
+      "quality": "绿",
+      "source": "快递箱、保险箱",
+      "art": "图标/key.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单件悬挂",
+        "两侧成对",
+        "五件串联"
+      ]
+    },
+    {
+      "id": "plate",
+      "name": "青鱼瓷盘",
+      "grid": "11",
+      "region": "左墙",
+      "x": 182,
+      "y": 1230,
+      "w": 165,
+      "h": 62,
+      "kind": "横",
+      "q": 0,
+      "safe": false,
+      "quality": "绿",
+      "source": "快递箱、保险箱",
+      "art": "图标/plate.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单件展示",
+        "并排两件",
+        "五件组合"
+      ]
+    },
+    {
+      "id": "bear",
+      "name": "蝴蝶结小熊",
+      "grid": "12",
+      "region": "中层",
+      "x": 366,
+      "y": 882,
+      "w": 156,
+      "h": 95,
+      "kind": "横",
+      "q": 0,
+      "safe": false,
+      "quality": "绿",
+      "source": "快递箱、保险箱",
+      "art": "图标/bear.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单件展示",
+        "并排两件",
+        "五件组合"
+      ]
+    },
+    {
+      "id": "fan",
+      "name": "春花折扇",
+      "grid": "21",
+      "region": "上层",
+      "x": 111,
+      "y": 657,
+      "w": 141,
+      "h": 108,
+      "kind": "扇",
+      "q": 0,
+      "safe": false,
+      "quality": "绿",
+      "source": "快递箱、保险箱",
+      "art": "图标/fan.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "一把展开",
+        "双扇错落",
+        "三扇叠放"
+      ]
+    },
+    {
+      "id": "rabbit",
+      "name": "垂耳兔",
+      "grid": "12",
+      "region": "中层",
+      "x": 521,
+      "y": 883,
+      "w": 123,
+      "h": 91,
+      "kind": "横",
+      "q": 0,
+      "safe": false,
+      "quality": "绿",
+      "source": "快递箱、保险箱",
+      "art": "图标/rabbit.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单件展示",
+        "并排两件",
+        "五件组合"
+      ]
+    },
+    {
+      "id": "tv",
+      "name": "薄荷小电视",
+      "grid": "32",
+      "region": "地面",
+      "x": 105,
+      "y": 1303,
+      "w": 135,
+      "h": 152,
+      "kind": "电视",
+      "q": 0,
+      "safe": false,
+      "quality": "绿",
+      "source": "快递箱、保险箱",
+      "art": "图标/tv.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "复古小电视",
+        "增加天线",
+        "大屏与星光"
+      ]
+    },
+    {
+      "id": "camera",
+      "name": "橘子汽水相机",
+      "grid": "22",
+      "region": "中层",
+      "x": 638,
+      "y": 891,
+      "w": 110,
+      "h": 76,
+      "kind": "双",
+      "q": 1,
+      "safe": false,
+      "quality": "蓝",
+      "source": "快递箱、保险箱",
+      "art": "图标/camera.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单件陈列",
+        "左右各一",
+        "三件成组"
+      ]
+    },
+    {
+      "id": "radio",
+      "name": "海盐收音机",
+      "grid": "21",
+      "region": "中层",
+      "x": 221,
+      "y": 892,
+      "w": 126,
+      "h": 89,
+      "kind": "双",
+      "q": 1,
+      "safe": false,
+      "quality": "蓝",
+      "source": "快递箱、保险箱",
+      "art": "图标/radio.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单件陈列",
+        "左右各一",
+        "三件成组"
+      ]
+    },
+    {
+      "id": "carp",
+      "name": "鲤鱼旗",
+      "grid": "31",
+      "region": "右柱",
+      "x": 799,
+      "y": 813,
+      "w": 164,
+      "h": 174,
+      "kind": "旗",
+      "q": 1,
+      "safe": false,
+      "quality": "蓝",
+      "source": "快递箱、保险箱",
+      "art": "图标/carp.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单条鱼旗",
+        "双鱼旗",
+        "三条鱼旗"
+      ]
+    },
+    {
+      "id": "lamp",
+      "name": "煤油灯",
+      "grid": "12",
+      "region": "右柱",
+      "x": 808,
+      "y": 1061,
+      "w": 133,
+      "h": 255,
+      "kind": "竖",
+      "q": 1,
+      "safe": false,
+      "quality": "蓝",
+      "source": "快递箱、保险箱",
+      "art": "图标/lamp.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单件悬挂",
+        "上下错落",
+        "多件竖挂"
+      ]
+    },
+    {
+      "id": "fox",
+      "name": "白狐面具",
+      "grid": "12",
+      "region": "左墙",
+      "x": 133,
+      "y": 1150,
+      "w": 85,
+      "h": 105,
+      "kind": "章",
+      "q": 1,
+      "safe": false,
+      "quality": "蓝",
+      "source": "快递箱、保险箱",
+      "art": "图标/fox.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单件展示",
+        "增加金色背板",
+        "金边与星光"
+      ]
+    },
+    {
+      "id": "plane",
+      "name": "红翼飞机",
+      "grid": "22",
+      "region": "顶部",
+      "x": 294,
+      "y": 504,
+      "w": 188,
+      "h": 154,
+      "kind": "飞",
+      "q": 1,
+      "safe": false,
+      "quality": "蓝",
+      "source": "快递箱、保险箱",
+      "art": "图标/plane.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单件悬挂",
+        "双件跟随",
+        "一大两小"
+      ]
+    },
+    {
+      "id": "kite",
+      "name": "蝴蝶风筝",
+      "grid": "22",
+      "region": "顶部",
+      "x": 684,
+      "y": 473,
+      "w": 165,
+      "h": 157,
+      "kind": "飞",
+      "q": 1,
+      "safe": false,
+      "quality": "蓝",
+      "source": "快递箱、保险箱",
+      "art": "图标/kite.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单件悬挂",
+        "双件跟随",
+        "一大两小"
+      ]
+    },
+    {
+      "id": "chime",
+      "name": "玉叶风铃",
+      "grid": "13",
+      "region": "檐下",
+      "x": 707,
+      "y": 1038,
+      "w": 73,
+      "h": 186,
+      "kind": "竖",
+      "q": 1,
+      "safe": false,
+      "quality": "蓝",
+      "source": "快递箱、保险箱",
+      "art": "图标/chime.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单件悬挂",
+        "上下错落",
+        "多件竖挂"
+      ]
+    },
+    {
+      "id": "clock",
+      "name": "红木挂钟",
+      "grid": "22",
+      "region": "上层",
+      "x": 597,
+      "y": 671,
+      "w": 118,
+      "h": 150,
+      "kind": "章",
+      "q": 2,
+      "safe": false,
+      "quality": "紫",
+      "source": "快递箱、保险箱",
+      "art": "图标/clock.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单件展示",
+        "增加金色背板",
+        "金边与星光"
+      ]
+    },
+    {
+      "id": "guitar",
+      "name": "木吉他",
+      "grid": "23",
+      "region": "上层",
+      "x": 473,
+      "y": 651,
+      "w": 118,
+      "h": 210,
+      "kind": "乐",
+      "q": 2,
+      "safe": false,
+      "quality": "紫",
+      "source": "快递箱、保险箱",
+      "art": "图标/guitar.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "独立乐器",
+        "增加黑胶唱片",
+        "双唱片与星光"
+      ]
+    },
+    {
+      "id": "vase",
+      "name": "蓝花陶瓶",
+      "grid": "23",
+      "region": "地面",
+      "x": 773,
+      "y": 1269,
+      "w": 123,
+      "h": 163,
+      "kind": "双",
+      "q": 2,
+      "safe": false,
+      "quality": "紫",
+      "source": "快递箱、保险箱",
+      "art": "图标/vase.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单件陈列",
+        "左右各一",
+        "三件成组"
+      ]
+    },
+    {
+      "id": "trumpet",
+      "name": "黄铜小号",
+      "grid": "21",
+      "region": "中层",
+      "x": 302,
+      "y": 794,
+      "w": 128,
+      "h": 85,
+      "kind": "乐",
+      "q": 2,
+      "safe": false,
+      "quality": "紫",
+      "source": "快递箱、保险箱",
+      "art": "图标/trumpet.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "独立乐器",
+        "增加黑胶唱片",
+        "双唱片与星光"
+      ]
+    },
+    {
+      "id": "bike",
+      "name": "薄荷自行车",
+      "grid": "32",
+      "region": "上层",
+      "x": 303,
+      "y": 674,
+      "w": 215,
+      "h": 159,
+      "kind": "车",
+      "q": 2,
+      "safe": false,
+      "quality": "紫",
+      "source": "快递箱、保险箱",
+      "art": "图标/bike.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "原色车身",
+        "前置花束",
+        "前后花束与星光"
+      ]
+    },
+    {
+      "id": "opera",
+      "name": "丹红脸谱",
+      "grid": "22",
+      "region": "左墙",
+      "x": 224,
+      "y": 1147,
+      "w": 86,
+      "h": 103,
+      "kind": "章",
+      "q": 2,
+      "safe": true,
+      "quality": "紫",
+      "source": "保险箱专属",
+      "art": "图标/opera.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单件展示",
+        "增加金色背板",
+        "金边与星光"
+      ]
+    },
+    {
+      "id": "gramophone",
+      "name": "金喇叭留声机",
+      "grid": "33",
+      "region": "上层",
+      "x": 769,
+      "y": 639,
+      "w": 156,
+      "h": 149,
+      "kind": "唱",
+      "q": 3,
+      "safe": false,
+      "quality": "金",
+      "source": "快递箱、保险箱",
+      "art": "图标/gramophone.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "独立唱机",
+        "增加黑胶唱片",
+        "双唱片与星光"
+      ]
+    },
+    {
+      "id": "watch",
+      "name": "机械怀表",
+      "grid": "11",
+      "region": "中层",
+      "x": 417,
+      "y": 790,
+      "w": 77,
+      "h": 87,
+      "kind": "章",
+      "q": 3,
+      "safe": false,
+      "quality": "金",
+      "source": "快递箱、保险箱",
+      "art": "图标/watch.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单件展示",
+        "增加金色背板",
+        "金边与星光"
+      ]
+    },
+    {
+      "id": "cat",
+      "name": "黄金招财猫",
+      "grid": "22",
+      "region": "中层",
+      "x": 540,
+      "y": 790,
+      "w": 95,
+      "h": 95,
+      "kind": "猫",
+      "q": 3,
+      "safe": false,
+      "quality": "金",
+      "source": "快递箱、保险箱",
+      "art": "图标/cat.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "单只招财猫",
+        "两侧金坠",
+        "双宝石与星光"
+      ]
+    },
+    {
+      "id": "scope",
+      "name": "皇家望远镜",
+      "grid": "32",
+      "region": "地面",
+      "x": 603,
+      "y": 1273,
+      "w": 156,
+      "h": 157,
+      "kind": "星",
+      "q": 3,
+      "safe": true,
+      "quality": "金",
+      "source": "保险箱专属",
+      "art": "图标/scope.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "基础镜架",
+        "两颗星",
+        "星群环绕"
+      ]
+    },
+    {
+      "id": "temple",
+      "name": "黄金祈福钟",
+      "grid": "33",
+      "region": "顶部",
+      "x": 481,
+      "y": 388,
+      "w": 166,
+      "h": 176,
+      "kind": "钟",
+      "q": 4,
+      "safe": true,
+      "quality": "红",
+      "source": "保险箱专属",
+      "art": "图标/temple.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "独立祈福钟",
+        "双侧金穗",
+        "三钟齐鸣"
+      ]
+    },
+    {
+      "id": "ruby",
+      "name": "鸽血红宝石",
+      "grid": "11",
+      "region": "顶部",
+      "x": 476,
+      "y": 526,
+      "w": 120,
+      "h": 100,
+      "kind": "冠",
+      "q": 4,
+      "safe": false,
+      "quality": "红",
+      "source": "快递箱、保险箱",
+      "art": "图标/ruby.png",
+      "stage": [
+        1,
+        2,
+        5
+      ],
+      "description": [
+        "独立宝石",
+        "增加金托",
+        "镶嵌皇冠"
+      ]
+    }
+  ]
+}

@@ -7055,6 +7055,7 @@ MonoBehaviour:
   fallbackFontAssets: []
   m_FallbackFontAssetTable:
   - {fileID: 11400000, guid: 3ee6701798ce1274c8cf80f782b57628, type: 2}
+  - {fileID: 11400000, guid: 1ee5ec8a93e63c741a283dfadc20361e, type: 2}
   m_CreationSettings:
     sourceFontFileName: 
     sourceFontFileGUID: 

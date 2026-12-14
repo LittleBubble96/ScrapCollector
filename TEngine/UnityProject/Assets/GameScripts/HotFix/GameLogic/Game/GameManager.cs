@@ -207,9 +207,21 @@ namespace GameLogic
 
         public UniTask StartSelectedLevel(int levelId, bool random) => StartCorePlay(levelId, random ? "random" : "select");
 
-        private async UniTask StartCorePlay(int levelId, string entry)
+        public CollectionData Collection => _cacheManager.CacheData.collection;
+        public bool ChangingOrder => _isStartingLevel;
+        public UniTask StartOrder(int id)
+        {
+            if (id <= 0 || Collection.HasRewards || (Collection.activeOrder != 0 && Collection.activeOrder != id))
+                return UniTask.CompletedTask;
+            return StartCorePlay(HomeLevelId, Collection.activeOrder == 0 ? "order" : "resume", id);
+        }
+
+        private async UniTask StartCorePlay(int levelId, string entry, int orderId = 0)
         {
             if (_isStartingLevel || !IsLevelUnlocked(levelId)) return;
+            bool charge = orderId > 0 && Collection.activeOrder == 0;
+            int cost = charge ? ConfigSystem.Instance.Tables.TbRule.Get(1).Cost : 0;
+            if (cost > PropDefine.Energy) return;
             _isStartingLevel = true;
             try
             {
@@ -220,7 +232,26 @@ namespace GameLogic
                 if (_corePlayView == null) _corePlayView = await GenerateCorePlayViewAsync();
                 _corePlayView.Initialize(CurrentGamePlay, _levelConfig);
                 _corePlayView.OnEnterGameAnim();
-                if (!TryLoadPlayableLevel(levelId, entry)) return;
+                if (charge)
+                {
+                    if (PropDefine.Energy < cost) return;
+                    Collection.activeOrder = orderId;
+                    Collection.board = null;
+                    _cacheManager.CacheData.gamePropData.spentEnergy += cost;
+                }
+                bool started = false;
+                try { started = TryLoadPlayableLevel(levelId, entry); }
+                finally
+                {
+                    if (!started && charge)
+                    {
+                        _cacheManager.CacheData.gamePropData.spentEnergy -= cost;
+                        Collection.activeOrder = 0;
+                        Collection.board = null;
+                        _cacheManager.Save();
+                    }
+                }
+                if (!started) return;
 
                 Log.Info($"[GameManager] CorePlay 启动，当前关卡: {levelId}");
                 GameModule.UI.ShowUIAsync<UICorePlay>();
@@ -254,6 +285,14 @@ namespace GameLogic
         // ================ 通关处理 ================
         private void OnLevelCompleted(int levelId)
         {
+            if (Collection.activeOrder > 0)
+            {
+                if (_corePlayGamePlay.Scrap?.State != ScrapRoundState.Won) return;
+                Collection.Complete(ConfigSystem.Instance.Tables, _cacheManager.CacheData.gamePropData, new System.Random());
+                _cacheManager.Save();
+                ShowFinishAfterAnimationAsync(levelId, false).Forget();
+                return;
+            }
             var restore = _cacheManager.CorePlayRestore;
             if (!restore.TryCompleteLevel(levelId, out bool firstClear)) return;
 
@@ -294,7 +333,13 @@ namespace GameLogic
                     if (coreUI != null && coreUI.IsShowingMotivation)
                         await UniTask.WaitUntil(() => !coreUI.IsShowingMotivation,
                             cancellationToken: cancellation.Token);
-                    await GameModule.UI.ShowUIAsyncAwait<UIFinish>(levelId, firstClear);
+                    if (Collection.pendingSummary)
+                    {
+                        // 不在 ReturnToHome 中取消本次结算自己的 token。
+                        _finishDelayCancellation = null;
+                        ReturnToHome();
+                    }
+                    else await GameModule.UI.ShowUIAsyncAwait<UIFinish>(levelId, firstClear);
                 }
                 catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
                 {
@@ -345,9 +390,15 @@ namespace GameLogic
 
         public void RetryScrapRound()
         {
-            if (_corePlayGamePlay.Scrap?.State != ScrapRoundState.Full) return;
+            if (_corePlayGamePlay.Scrap?.State != ScrapRoundState.Full || PropDefine.Energy <= 0) return;
+            var previous = Collection.board;
+            Collection.board = null;
             if (TryLoadPlayableLevel(_corePlayGamePlay.CurrentLevelId, "retry"))
+            {
+                PropDefine.ChangeEnergy(-1);
                 GameModule.UI.ShowUIAsync<UICorePlay>();
+            }
+            else Collection.board = previous;
         }
 
         /// <summary>返回主界面</summary>

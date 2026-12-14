@@ -146,6 +146,23 @@ namespace GameLogic.GamePlay.CorePlay
 
             restore.SelectLevel(levelId);
             var tables = ConfigSystem.Instance.Tables;
+            var archive = GameManager.Instance.CacheManager.CacheData.collection;
+            if (archive.activeOrder > 0)
+            {
+                var spec = tables.TbOrder.Get(archive.activeOrder);
+                var saved = archive.board;
+                var ids = tables.TbScrapElement.DataList.Where(e => e.EnabledForCorePlay)
+                    .Select(e => e.Id).Distinct().Take(spec.Types).ToArray();
+                Scrap = saved?.elements != null && saved.elements.Length > 0 && entry != "retry"
+                    ? new ScrapRound(saved)
+                    : new ScrapRound(ids, spec.PieceCount, spec.Capacity, UnityEngine.Random.Range(0, int.MaxValue));
+                _foundAnswerIndices.Clear();
+                _isGameRunning = Scrap.State == ScrapRoundState.Playing;
+                BiMgr.LevelStarted(levelId, spec.Title, levelData.baseCharacter, entry,
+                    Scrap.SavedLayout != null, CompletedGroupCount, GetRequiredAnswerCount());
+                OnScrapRoundStarted?.Invoke(Scrap);
+                return true;
+            }
             // 表里可覆盖单个订单，未配置的订单沿用首单难度。
             var order = tables.TbScrapLevel.GetOrDefault(levelId) ?? tables.TbScrapLevel.GetOrDefault(1);
             if (order != null)
@@ -183,6 +200,13 @@ namespace GameLogic.GamePlay.CorePlay
                     _isGameRunning = false;
                     break;
             }
+        }
+
+        internal void SettleScrapTool()
+        {
+            // 槽满后允许用移除或凑齐继续，最后一组仍走统一的通关流程。
+            _isGameRunning = true;
+            SettleScrap();
         }
 
         // ================ 笔画操作 ================

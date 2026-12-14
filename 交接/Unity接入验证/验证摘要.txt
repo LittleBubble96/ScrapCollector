@@ -1,0 +1,23 @@
+orders.log
+ORDER TESTS PASS 300 orders / four difficulties / serialization / double claim / pity
+REVIEW OK
+
+verified-play.log
+PLAY CHECK PASS
+
+cold1.log
+MISSING PATH UIRoot/UICanvas/UIShowGM/Panel/GM/Text/
+COLD SAVED OK
+PLAY CHECK PASS
+
+cold2.log
+MISSING PATH UIRoot/UICanvas/UIShowGM/Panel/GM/Text/
+COLD BOARD OK
+COLD OPEN OK
+PLAY CHECK PASS
+
+play.log
+COLD RECEIPT OK
+PLAY CHECK PASS
+
+SHA256 identical files in Unity Assets and cold test project = 136

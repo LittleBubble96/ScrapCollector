@@ -45,6 +45,7 @@ namespace GameLogic.GamePlay.CorePlay.View
         private GameViewRoot _gameViewRoot;
         private GameSlotView _gameSlotView;
         private ScrapRoundView _scrapView;
+        internal ScrapRoundView ScrapView => _scrapView;
 
         // ================ Character 缩放与居中定位 ================
         /// <summary>UI 传来的可用世界宽度，负数表示尚未收到布局。</summary>

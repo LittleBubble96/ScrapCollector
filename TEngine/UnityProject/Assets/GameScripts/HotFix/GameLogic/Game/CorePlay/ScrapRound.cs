@@ -3,6 +3,8 @@ using System.Collections.Generic;
 
 namespace GameLogic.GamePlay.CorePlay
 {
+    public enum ScrapTool { Remove, Collect, Shuffle }
+
     public enum ScrapRoundState
     {
         Playing,
@@ -30,6 +32,7 @@ namespace GameLogic.GamePlay.CorePlay
         }
 
         private readonly List<Piece> _pieces;
+        private readonly Random _random;
         private readonly List<int> _slots = new List<int>(SlotCount);
         private int _insertion = -1;
 
@@ -46,25 +49,75 @@ namespace GameLogic.GamePlay.CorePlay
 
             Remaining = pieceCount;
             _pieces = new List<Piece>(pieceCount);
-            var random = new Random(seed);
+            _random = new Random(seed);
             var candidates = new List<int>(elementIds);
-            var ids = new List<int>(pieceCount);
+            var groups = new List<int>(pieceCount / MatchCount);
 
             // 三件成组生成。同一轮候选用完才重复，可以让小局也抽到不同种类。
             for (int i = 0; i < pieceCount / MatchCount; i++)
             {
                 int candidate = i % candidates.Count;
-                if (candidate == 0) Shuffle(candidates, 0, candidates.Count, random);
-                for (int copy = 0; copy < MatchCount; copy++) ids.Add(candidates[candidate]);
+                if (candidate == 0) Shuffle(candidates, 0, candidates.Count, _random);
+                groups.Add(candidates[candidate]);
             }
 
-            // 从表层往底层切。先切再洗牌，跨层的一组三件依然全部留在同一局。
-            for (int start = 0, layer = 0; start < pieceCount; start += layerCapacity, layer++)
+            // 开局留一组。之后交错发放未凑齐的组，始终预留补齐一组所需的两个槽。
+            var ids = new List<int>(pieceCount) { groups[0], groups[0], groups[0] };
+            var pending = new List<int>();
+            int next = 1;
+            while (next < groups.Count || pending.Count > 0)
             {
-                int end = Math.Min(start + layerCapacity, pieceCount);
-                Shuffle(ids, start, end, random);
-                for (int i = start; i < end; i++) _pieces.Add(new Piece(ids[i], layer));
+                while (next < groups.Count && pending.Count < SlotCount - MatchCount + 1)
+                {
+                    int id = groups[next++];
+                    ids.Add(id);
+                    pending.Add(id);
+                }
+                int index = _random.Next(pending.Count);
+                int completing = pending[index];
+                pending.RemoveAt(index);
+                ids.Add(completing);
+                ids.Add(completing);
             }
+
+            int layerCount = 1 + (pieceCount - 1) / layerCapacity;
+            for (int layer = 0; layer < layerCount; layer++)
+            {
+                int count = pieceCount / layerCount + (layer < pieceCount % layerCount ? 1 : 0);
+                for (int i = 0; i < count; i++)
+                    _pieces.Add(new Piece(ids[_pieces.Count], layer));
+            }
+        }
+
+        internal GameLogic.Data.OrderSnapshot SavedLayout { get; private set; }
+        internal bool InFlight => _insertion >= 0;
+
+        internal ScrapRound(GameLogic.Data.OrderSnapshot saved)
+        {
+            _random = new Random();
+            _pieces = new List<Piece>(saved.elements.Length);
+            for (int i = 0; i < saved.elements.Length; i++)
+            {
+                _pieces.Add(new Piece(saved.elements[i], saved.layers[i]) { Collected = saved.collected[i] });
+                if (!saved.collected[i]) Remaining++;
+            }
+            _slots.AddRange(saved.slots);
+            State = _slots.Count == SlotCount ? ScrapRoundState.Full : ScrapRoundState.Playing;
+            SavedLayout = saved;
+        }
+
+        internal GameLogic.Data.OrderSnapshot Snapshot(float[] poses)
+        {
+            int n = _pieces.Count;
+            var s = new GameLogic.Data.OrderSnapshot { elements = new int[n], layers = new int[n],
+                collected = new bool[n], poses = poses, slots = _slots.ToArray() };
+            for (int i = 0; i < n; i++)
+            {
+                s.elements[i] = _pieces[i].ElementId;
+                s.layers[i] = _pieces[i].Layer;
+                s.collected[i] = _pieces[i].Collected;
+            }
+            return s;
         }
 
         private static void Shuffle(List<int> ids, int start, int end, Random random)
@@ -119,6 +172,74 @@ namespace GameLogic.GamePlay.CorePlay
             // 最后一格也能组成三消，移除之后才判断槽满。
             if (Remaining == 0 && _slots.Count == 0) State = ScrapRoundState.Won;
             else if (_slots.Count == SlotCount) State = ScrapRoundState.Full;
+        }
+
+        public bool CanUse(ScrapTool tool)
+        {
+            if (State == ScrapRoundState.Won || _insertion >= 0) return false;
+            switch (tool)
+            {
+                case ScrapTool.Remove:
+                    return _slots.Count > 0;
+                case ScrapTool.Collect:
+                    return _slots.Count > 0 || Remaining >= MatchCount;
+                case ScrapTool.Shuffle:
+                    return State == ScrapRoundState.Playing && Remaining > 1;
+                default:
+                    return false;
+            }
+        }
+
+        // 移回槽尾的物件。已消掉的组不在槽中，不能被恢复。
+        public List<int> ReturnToBin()
+        {
+            if (!CanUse(ScrapTool.Remove)) return null;
+            int count = Math.Min(MatchCount, _slots.Count);
+            var returned = _slots.GetRange(_slots.Count - count, count);
+            _slots.RemoveRange(_slots.Count - count, count);
+            foreach (int index in returned) _pieces[index].Collected = false;
+            Remaining += count;
+            State = ScrapRoundState.Playing;
+            return returned;
+        }
+
+        // 优先已有两件的组，同优先级取最左侧。直接消除，满槽时也不需要第八格。
+        public List<int> CompleteGroup()
+        {
+            if (!CanUse(ScrapTool.Collect)) return null;
+            int start = 0;
+            for (int i = 1; i < _slots.Count; i++)
+            {
+                if (_pieces[_slots[i]].ElementId != _pieces[_slots[i - 1]].ElementId) continue;
+                start = i - 1;
+                break;
+            }
+            // 空槽时每种剩余物件都能凑成整组。随机抽一件，再从乱序列表取两件同类。
+            List<int> candidates = null;
+            if (_slots.Count == 0)
+            {
+                candidates = new List<int>(Remaining);
+                for (int i = 0; i < _pieces.Count; i++)
+                    if (!_pieces[i].Collected) candidates.Add(i);
+                Shuffle(candidates, 0, candidates.Count, _random);
+            }
+            int id = _pieces[candidates == null ? _slots[start] : candidates[0]].ElementId;
+            var group = new List<int>(MatchCount);
+            for (int i = start; i < _slots.Count && _pieces[_slots[i]].ElementId == id; i++)
+                group.Add(_slots[i]);
+            int inSlots = group.Count;
+            int count = candidates?.Count ?? _pieces.Count;
+            for (int i = 0; i < count && group.Count < MatchCount; i++)
+            {
+                int index = candidates == null ? i : candidates[i];
+                if (!_pieces[index].Collected && _pieces[index].ElementId == id) group.Add(index);
+            }
+            if (group.Count != MatchCount) return null;
+            _slots.RemoveRange(start, inSlots);
+            for (int i = inSlots; i < group.Count; i++) _pieces[group[i]].Collected = true;
+            Remaining -= MatchCount - inSlots;
+            State = Remaining == 0 && _slots.Count == 0 ? ScrapRoundState.Won : ScrapRoundState.Playing;
+            return group;
         }
     }
 }

@@ -19,6 +19,19 @@ namespace GameLogic
     /// </summary>
     public static class PropDefine
     {
+        public const int MaxEnergy = 5;
+        public static int Energy => MaxEnergy - Math.Max(0, Math.Min(MaxEnergy, Data?.spentEnergy ?? 0));
+
+        public static bool ChangeEnergy(int delta)
+        {
+            var data = Data;
+            int next = Energy + delta;
+            if (data == null || next < 0 || next > MaxEnergy) return false;
+            data.spentEnergy = MaxEnergy - next;
+            Save();
+            return true;
+        }
+
         /// <summary>获取道具数据（懒加载）</summary>
         private static GamePropData Data
         {

@@ -16,8 +16,143 @@ public partial class Tables
 {
     #region The Tables
 
+    private gallery.TbCollectible m_TbCollectible;
+    public gallery.TbCollectible TbCollectible 
+    {
+        get
+        {
+            if (m_TbCollectible == null)
+            {
+                m_TbCollectible = new gallery.TbCollectible(defaultLoader("gallery_tbcollectible"));
+                m_TbCollectible.ResolveRef(this);
+            }
+            return m_TbCollectible;
+        }
+        set
+        {
+            m_TbCollectible = value;
+            m_TbCollectible.ResolveRef(this);
+        }
+    }
+    public async UniTask TbCollectibleAsync() 
+    {
+        if (m_TbCollectible != null)
+        {
+            return;
+        }
+        m_TbCollectible = new gallery.TbCollectible(await defaultLoaderAsync("gallery_tbcollectible"));
+        m_TbCollectible.ResolveRef(this);
+    }
+    private gallery.TbOrder m_TbOrder;
+    public gallery.TbOrder TbOrder 
+    {
+        get
+        {
+            if (m_TbOrder == null)
+            {
+                m_TbOrder = new gallery.TbOrder(defaultLoader("gallery_tborder"));
+                m_TbOrder.ResolveRef(this);
+            }
+            return m_TbOrder;
+        }
+        set
+        {
+            m_TbOrder = value;
+            m_TbOrder.ResolveRef(this);
+        }
+    }
+    public async UniTask TbOrderAsync() 
+    {
+        if (m_TbOrder != null)
+        {
+            return;
+        }
+        m_TbOrder = new gallery.TbOrder(await defaultLoaderAsync("gallery_tborder"));
+        m_TbOrder.ResolveRef(this);
+    }
+    private gallery.TbBox m_TbBox;
+    public gallery.TbBox TbBox 
+    {
+        get
+        {
+            if (m_TbBox == null)
+            {
+                m_TbBox = new gallery.TbBox(defaultLoader("gallery_tbbox"));
+                m_TbBox.ResolveRef(this);
+            }
+            return m_TbBox;
+        }
+        set
+        {
+            m_TbBox = value;
+            m_TbBox.ResolveRef(this);
+        }
+    }
+    public async UniTask TbBoxAsync() 
+    {
+        if (m_TbBox != null)
+        {
+            return;
+        }
+        m_TbBox = new gallery.TbBox(await defaultLoaderAsync("gallery_tbbox"));
+        m_TbBox.ResolveRef(this);
+    }
+    private gallery.TbRule m_TbRule;
+    public gallery.TbRule TbRule 
+    {
+        get
+        {
+            if (m_TbRule == null)
+            {
+                m_TbRule = new gallery.TbRule(defaultLoader("gallery_tbrule"));
+                m_TbRule.ResolveRef(this);
+            }
+            return m_TbRule;
+        }
+        set
+        {
+            m_TbRule = value;
+            m_TbRule.ResolveRef(this);
+        }
+    }
+    public async UniTask TbRuleAsync() 
+    {
+        if (m_TbRule != null)
+        {
+            return;
+        }
+        m_TbRule = new gallery.TbRule(await defaultLoaderAsync("gallery_tbrule"));
+        m_TbRule.ResolveRef(this);
+    }
+    private gallery.TbMilestone m_TbMilestone;
+    public gallery.TbMilestone TbMilestone 
+    {
+        get
+        {
+            if (m_TbMilestone == null)
+            {
+                m_TbMilestone = new gallery.TbMilestone(defaultLoader("gallery_tbmilestone"));
+                m_TbMilestone.ResolveRef(this);
+            }
+            return m_TbMilestone;
+        }
+        set
+        {
+            m_TbMilestone = value;
+            m_TbMilestone.ResolveRef(this);
+        }
+    }
+    public async UniTask TbMilestoneAsync() 
+    {
+        if (m_TbMilestone != null)
+        {
+            return;
+        }
+        m_TbMilestone = new gallery.TbMilestone(await defaultLoaderAsync("gallery_tbmilestone"));
+        m_TbMilestone.ResolveRef(this);
+    }
     private scrap.TbScrapElement m_TbScrapElement;
-    public scrap.TbScrapElement TbScrapElement
+    public scrap.TbScrapElement TbScrapElement 
     {
         get
         {
@@ -34,7 +169,7 @@ public partial class Tables
             m_TbScrapElement.ResolveRef(this);
         }
     }
-    public async UniTask TbScrapElementAsync()
+    public async UniTask TbScrapElementAsync() 
     {
         if (m_TbScrapElement != null)
         {
@@ -44,7 +179,7 @@ public partial class Tables
         m_TbScrapElement.ResolveRef(this);
     }
     private scrap.TbScrapLevel m_TbScrapLevel;
-    public scrap.TbScrapLevel TbScrapLevel
+    public scrap.TbScrapLevel TbScrapLevel 
     {
         get
         {
@@ -61,7 +196,7 @@ public partial class Tables
             m_TbScrapLevel.ResolveRef(this);
         }
     }
-    public async UniTask TbScrapLevelAsync()
+    public async UniTask TbScrapLevelAsync() 
     {
         if (m_TbScrapLevel != null)
         {

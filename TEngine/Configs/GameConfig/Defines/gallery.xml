@@ -1,0 +1,58 @@
+<module name="gallery">
+    <bean name="Collectible">
+        <var name="id" type="int" />
+        <var name="key" type="string" />
+        <var name="title" type="string" />
+        <var name="quality" type="int" />
+        <var name="exclusive" type="bool" />
+        <var name="price" type="int" />
+        <var name="region" type="string" />
+        <var name="kind" type="string" />
+        <var name="x" type="int" />
+        <var name="y" type="int" />
+        <var name="w" type="int" />
+        <var name="h" type="int" />
+    </bean>
+    <table name="TbCollectible" value="Collectible" input="*@GalleryCollectible.json" group="c" mode="map" index="id" />
+    <bean name="Order">
+        <var name="id" type="int" />
+        <var name="title" type="string" />
+        <var name="difficulty" type="string" />
+        <var name="pieceCount" type="int" />
+        <var name="capacity" type="int" />
+        <var name="types" type="int" />
+        <var name="parcel" type="int" />
+        <var name="safe" type="int" />
+    </bean>
+    <table name="TbOrder" value="Order" input="*@GalleryOrder.json" group="c" mode="map" index="id" />
+    <bean name="Box">
+        <var name="id" type="int" />
+        <var name="title" type="string" />
+        <var name="minimum" type="int" />
+        <var name="maximum" type="int" />
+        <var name="rates" type="(list#sep=,),int" />
+    </bean>
+    <table name="TbBox" value="Box" input="*@GalleryBox.json" group="c" mode="map" index="id" />
+    <bean name="Rule">
+        <var name="id" type="int" />
+        <var name="goldStart" type="int" />
+        <var name="goldStep" type="int" />
+        <var name="goldLimit" type="int" />
+        <var name="redStart" type="int" />
+        <var name="redStep" type="int" />
+        <var name="redLimit" type="int" />
+        <var name="fullWeight" type="int" />
+        <var name="exchange" type="int" />
+        <var name="thresholds" type="(list#sep=,),int" />
+        <var name="levelStep" type="int" />
+        <var name="cost" type="int" />
+        <var name="cycle" type="int" />
+    </bean>
+    <table name="TbRule" value="Rule" input="*@GalleryRule.json" group="c" mode="map" index="id" />
+    <bean name="Milestone">
+        <var name="id" type="int" />
+        <var name="coins" type="int" />
+        <var name="box" type="int" />
+    </bean>
+    <table name="TbMilestone" value="Milestone" input="*@GalleryMilestone.json" group="c" mode="map" index="id" />
+</module>

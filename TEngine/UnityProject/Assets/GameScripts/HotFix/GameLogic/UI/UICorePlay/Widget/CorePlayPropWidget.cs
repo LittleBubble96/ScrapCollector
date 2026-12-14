@@ -14,12 +14,12 @@ using Ease = DG.Tweening.Ease;
 namespace GameLogic
 {
     /// <summary>
-    /// CorePlay 道具按钮 Widget —— 支持 Tip（提示）/ Reset（免费全选或清空）/ Next（下一关）等道具类型。
+    /// 回收局复用 Tip / Next / Reset 的库存和价格，分别对应移除、凑齐和打乱。
     /// 使用优先级（三档状态机，刷新与点击共用同一判定）：
     ///   1) 道具数量 > 0          → 显示数量节点，隐藏金币/广告节点，点击扣数量
     ///   2) 数量为 0 且金币足够   → 隐藏数量节点，显示金币节点，点击扣金币直接使用
     ///   3) 数量为 0、金币不足、有广告 → 隐藏数量/金币，显示广告，点击看激励广告
-    ///   4) 数量为 0、金币不足、无广告 → 全部隐藏，按钮置灰
+    ///   4) 广告未就绪时显示加载环，失败后可点击重新预载。
     /// 广告接入见 <see cref="AdSystem"/>。
     /// </summary>
     public class CorePlayPropWidget : UIWidget
@@ -54,7 +54,14 @@ namespace GameLogic
         private bool _isDestroyed;
         private bool _usingProp;
         private int _levelVersion;
-        private Transform _adSpinner;
+        private Sprite _scrapIcon;
+        private bool IsScrap => _corePlayGamePlay?.Scrap != null;
+        private ScrapTool Tool => _propType switch
+        {
+            PropType.Tip => ScrapTool.Remove,
+            PropType.Next => ScrapTool.Collect,
+            _ => ScrapTool.Shuffle
+        };
         private string AdId => _propType == PropType.Next ? AdIds.Next : AdIds.Tip;
 
         /// <summary>该道具的金币消耗量</summary>
@@ -62,6 +69,7 @@ namespace GameLogic
         {
             PropType.Tip => GameDefine.PropTipCoinCost,
             PropType.Next => GameDefine.PropNextCoinCost,
+            PropType.Reset => GameDefine.PropResetCoinCost,
             _ => int.MaxValue,
         };
 
@@ -69,21 +77,20 @@ namespace GameLogic
         {
             base.OnCreate();
             _propButton = CreateWidget<XYButton>("");
-            _countRoot = FindChildComponent<Transform>("CountBg");
-            _countText = FindChildComponent<TMP_Text>("CountBg/Count");
-            _des = FindChildComponent<RTLTextMeshPro>("des");
-            _backgroundImage = FindChildComponent<Image>("bg");
-            _iconImage = FindChildComponent<Image>("icon");
+            _countRoot = FindChildComponent<Transform>("m_CountRoot");
+            _countText = FindChildComponent<TMP_Text>("m_CountRoot/m_CountText");
+            _des = FindChildComponent<RTLTextMeshPro>("LabelRoot/m_LabelText");
+            _backgroundImage = FindChildComponent<Image>("m_Background");
+            _iconImage = FindChildComponent<Image>("m_Icon");
+            _scrapIcon = _iconImage.sprite;
             if (_iconImage != null) _iconOriginalScale = _iconImage.transform.localScale;
 
-            _coinRoot = FindChildComponent<Transform>("CoinRoot");
-            _coinText = FindChildComponent<TMP_Text>("CoinRoot/CoinText");
+            _coinRoot = FindChildComponent<Transform>("m_CoinRoot");
+            _coinText = FindChildComponent<TMP_Text>("m_CoinRoot/m_PriceText");
 
-            _adRoot = FindChildComponent<Transform>("adRoot");
-            _adLoading = FindChildComponent<Transform>("adRoot/m_adLoadingRoot");
-            _adComplete = FindChildComponent<Transform>("adRoot/m_adSuccessRoot");
-
-            _adSpinner = FindChildComponent<Transform>("adRoot/m_adLoadingRoot/loading");
+            _adRoot = FindChildComponent<Transform>("m_AdRoot");
+            _adLoading = FindChildComponent<Transform>("m_AdRoot/m_Loading");
+            _adComplete = FindChildComponent<Transform>("m_AdRoot/m_Ready");
             AdSystem.StateChanged += OnAdStateChanged;
             _propButton.OnAddListener(OnPropClicked);
         }
@@ -91,7 +98,6 @@ namespace GameLogic
         public void OnInit(PropType propType)
         {
             _propType = propType;
-            if (_propType == PropType.Reset) LoadResetIconsAsync().Forget();
         }
 
         protected override void RegisterEvent()
@@ -102,6 +108,7 @@ namespace GameLogic
 
         public void Refresh()
         {
+            _levelVersion++;
             var gamePlay = GameManager.Instance?.CurrentGamePlay as CorePlayGamePlay;
             if (_corePlayGamePlay != gamePlay)
             {
@@ -111,11 +118,16 @@ namespace GameLogic
                     _corePlayGamePlay.OnLevelLoaded -= OnAdLevelLoaded;
                 }
                 _corePlayGamePlay = gamePlay;
-                _levelVersion++;
                 if (_corePlayGamePlay != null) _corePlayGamePlay.OnLevelLoaded += OnAdLevelLoaded;
                 if (_corePlayGamePlay != null && _propType == PropType.Reset)
                     _corePlayGamePlay.OnSelectionChanged += OnSelectionChanged;
             }
+            if (IsScrap)
+            {
+                StopIconSwitch();
+                _iconImage.sprite = _scrapIcon;
+            }
+            else if (_propType == PropType.Reset) LoadResetIconsAsync().Forget();
             RefreshDisplay();
             RefreshResetIcon(false);
             RefreshDes();
@@ -180,7 +192,7 @@ namespace GameLogic
 
         private void RefreshResetIcon(bool animate)
         {
-            if (_propType != PropType.Reset || _isDestroyed || OwnerWindow?.IsOpen != true || _iconImage == null) return;
+            if (IsScrap || _propType != PropType.Reset || _isDestroyed || OwnerWindow?.IsOpen != true || _iconImage == null) return;
             var target = _corePlayGamePlay != null && _corePlayGamePlay.SelectedStrokeIndices.Count > 0
                 ? _clearIcon : _selectAllIcon;
             RefreshDes();
@@ -216,8 +228,7 @@ namespace GameLogic
 
         private void OnAdStateChanged(string adId)
         {
-            // 仅查询自身广告位状态；跨广告位不设置展示互斥。
-            RefreshDisplay();
+            if (AdId == adId) RefreshDisplay();
         }
 
         private void OnAdLevelLoaded(TextLevelData data) { _levelVersion++; }
@@ -230,6 +241,11 @@ namespace GameLogic
             _usingProp = true;
             try
             {
+                if (IsScrap)
+                {
+                    await UseScrapToolAsync();
+                    return;
+                }
                 switch (_propType)
                 {
                     case PropType.Tip: await UseTipPropAsync(); break;
@@ -240,6 +256,36 @@ namespace GameLogic
             catch (System.OperationCanceledException) { }
             catch (System.Exception error) { Log.Error("[CorePlayPropWidget] 道具使用失败: " + error); }
             finally { _usingProp = false; if (!_isDestroyed) RefreshDisplay(); }
+        }
+
+        private async UniTask UseScrapToolAsync()
+        {
+            var round = _corePlayGamePlay.Scrap;
+            var view = GameManager.Instance.CurrentView?.ScrapView;
+            if (view == null || !view.CanUseTool(round, Tool))
+            {
+                if (!round.CanUse(Tool))
+                    GameEvent.Send(EventDefine.Event_AnswerSubmitted, false, "",
+                        Tool == ScrapTool.Shuffle ? "当前无法打乱" : "请先收集物件");
+                return;
+            }
+
+            string source = Tool.ToString().ToLowerInvariant();
+            bool SpendItem() => _propType switch
+            {
+                PropType.Tip => PropDefine.UseTip(source),
+                PropType.Next => PropDefine.UseNext(source),
+                _ => PropDefine.UseReset(source)
+            };
+            // 广告层超时关闭时，原生回调仍可能在路上。等待期间冻结本局，防止槽位变动。
+            (bool paid, string payment, int cost) result;
+            using (UIInteractionLock.Acquire())
+                result = await PayPropAsync(SpendItem);
+            var (paid, payment, cost) = result;
+            if (!paid || _isDestroyed || OwnerWindow?.IsOpen != true ||
+                view == null || !view.CanUseTool(round, Tool)) return;
+            view.UseTool(Tool);
+            BiMgr.PropUsed(source, payment, cost, true, "");
         }
 
         /// <summary>使用提示道具</summary>
@@ -349,14 +395,23 @@ namespace GameLogic
             }
             if (PropDefine.CoinCount >= CoinCost)
             {
-                bool paid = PropDefine.UsePropByCoin(CoinCost, _propType == PropType.Tip ? "tip" : "next");
+                bool paid = PropDefine.UsePropByCoin(CoinCost, IsScrap ? Tool.ToString().ToLowerInvariant() :
+                    _propType == PropType.Tip ? "tip" : "next");
                 if (paid) GameEvent.Send(EventDefine.Event_UITopCoinAddAnim, -CoinCost);
                 return (paid, "coin", paid ? CoinCost : 0);
             }
             int version = _levelVersion;
+            var round = _corePlayGamePlay.Scrap;
+            if (!AdSystem.IsAdAvailable(AdId))
+            {
+                AdSystem.Preload(AdId);
+                GameEvent.Send(EventDefine.Event_AnswerSubmitted, false, "", "广告加载中，稍后再试");
+                return (false, "ad", 0);
+            }
             bool rewarded = await AdSystem.ShowRewardedAdAsync(AdId);
             // 超时后可能已退出或切关；迟到奖励不能作用于另一局。
-            if (_isDestroyed || version != _levelVersion || _corePlayGamePlay == null || !_corePlayGamePlay.IsGameRunning)
+            if (_isDestroyed || version != _levelVersion || _corePlayGamePlay == null ||
+                round != _corePlayGamePlay.Scrap || (round == null && !_corePlayGamePlay.IsGameRunning))
                 return (false, "stale", 0);
             if (!rewarded)
                 GameEvent.Send(EventDefine.Event_AnswerSubmitted, false, "", LocalizationHelper.GetLocalText(LanguageKey.game_tips5));
@@ -377,6 +432,11 @@ namespace GameLogic
 
         private void RefreshDes()
         {
+            if (IsScrap)
+            {
+                _des.text = Tool == ScrapTool.Remove ? "移除" : Tool == ScrapTool.Collect ? "凑齐" : "打乱";
+                return;
+            }
             if (_propType == PropType.Reset)
             {
                 var target = _corePlayGamePlay != null && _corePlayGamePlay.SelectedStrokeIndices.Count > 0;
@@ -397,7 +457,7 @@ namespace GameLogic
         {
             if (_isDestroyed || OwnerWindow?.IsOpen != true) return;
             // Reset 为免费功能，不展示或消耗数量、金币、广告。
-            if (_propType == PropType.Reset)
+            if (!IsScrap && _propType == PropType.Reset)
             {
                 SetActive(_countRoot, false);
                 SetActive(_coinRoot, false);
@@ -409,8 +469,9 @@ namespace GameLogic
             bool hasCount = PropDefine.IsPropAvailable(_propType);
             bool hasCoin = PropDefine.CoinCount >= CoinCost;
             bool hasAd = AdSystem.IsAdAvailable(AdId);
-            SetActive(_adLoading, AdSystem.IsLoading(AdId));
-            SetActive(_adComplete, hasAd);
+            bool loading = AdSystem.IsLoading(AdId);
+            SetActive(_adLoading, loading);
+            SetActive(_adComplete, !loading);
 
             bool canUse;
             if (hasCount)
@@ -431,13 +492,13 @@ namespace GameLogic
                 SetActive(_adRoot, false);
                 canUse = true;
             }
-            else if (hasAd || AdSystem.IsLoading(AdId))
+            else if (hasAd || loading || IsScrap)
             {
                 // 广告替代：隐藏数量/金币，显示广告
                 SetActive(_countRoot, false);
                 SetActive(_coinRoot, false);
                 SetActive(_adRoot, true);
-                canUse = hasAd;
+                canUse = hasAd || (IsScrap && !loading && !AdSystem.IsBusy(AdId));
             }
             else
             {
@@ -453,12 +514,8 @@ namespace GameLogic
 
         protected override void OnUpdate()
         {
-            if (_adSpinner != null && _adSpinner.gameObject.activeInHierarchy && AdSystem.IsLoading(AdId))
-            {
-                var anim = _adSpinner.GetComponent<Animation>();
-                if (anim == null || !anim.enabled)
-                    _adSpinner.Rotate(0, 0, -240f * Time.unscaledDeltaTime);
-            }
+            if (_adLoading != null && _adLoading.gameObject.activeInHierarchy)
+                _adLoading.Rotate(0, 0, -270f * Time.unscaledDeltaTime);
         }
 
         private void ApplyAvailability(bool canUse)

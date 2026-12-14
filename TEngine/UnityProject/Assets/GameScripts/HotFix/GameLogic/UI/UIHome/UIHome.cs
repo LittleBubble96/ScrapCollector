@@ -1,46 +1,73 @@
-﻿using GameLogic.UI;
+using Cysharp.Threading.Tasks;
 using TEngine;
 using UnityEngine;
 
 namespace GameLogic
 {
-    [Window(UILayer.UI,location:"UIHome")]
+    [Window(UILayer.UI, location:"UIHome")]
     class UIHome : UIWindow
     {
-        #region 脚本工具生成的代码
+        HomeSurface _surface;
+        bool _watching;
 
-        private Animation _animation;
-        private RectTransform _tabContentRect;
-        private UIHomeLevelTabContentWidget _levelTabContentWidget; 
-        
-
-        private string _showAnim = "Ui_HomeShow";
-        private string _hideAnim = "Ui_HomeHide";
-        
         protected override void ScriptGenerator()
         {
-            _animation = transform.GetComponent<Animation>();
-            _levelTabContentWidget = CreateWidget<UIHomeLevelTabContentWidget>("Panel/Content/UIHome_LevelTabContent");
-        }
-
-        protected override void OnInAnimation()
-        {
-            _animation.PlayAnimWithDelayAnimLen(_showAnim, OnInAnimationComplete, CloseToken).Forget();
-        }
-
-        protected override void OnOutAnimation()
-        {
-            _animation.PlayAnimWithDelayAnimLen(_hideAnim, CompleteOutAnimation, CloseToken).Forget();
+            var cache=GameManager.Instance.CacheManager;
+            _surface=new HomeSurface((RectTransform)transform,ConfigSystem.Instance.Tables,cache.CacheData)
+            {
+                Save=cache.Save,
+                Settings=()=>GameModule.UI.ShowUIAsync<UISetting>(),
+                Energy=()=>Refill().Forget(),
+                StartOrder=id=>Start(id).Forget()
+            };
         }
 
         protected override void OnRefresh()
         {
             base.OnRefresh();
-            GameEvent.Send(EventDefine.Event_UITopUpdate, new UITopData(showCoin: true, showBack: false));
-            GameEvent.Send(EventDefine.Event_UITopCoinUpdate, PropDefine.CoinCount);
-            _levelTabContentWidget.RefreshLevelInfo();
+            GameEvent.Send(EventDefine.Event_UITopUpdate,new UITopData(showCoin:false,showBack:false));
+            AdSystem.EnterPage(AdIds.Tip);
+            _surface.RefreshHome();
+            _surface.ShowPending();
         }
 
-        #endregion
+        async UniTask Start(int id)
+        {
+            if(_watching||GameManager.Instance.ChangingOrder)return;
+            int version=OpenVersion;
+            await GameManager.Instance.StartOrder(id);
+            if(IsOpen && OpenVersion==version && GameManager.Instance.Collection.activeOrder==0)
+                _surface.Toast("订单暂时无法接取");
+        }
+
+        async UniTask Refill()
+        {
+            if(_watching || GameManager.Instance.ChangingOrder)return;
+            if(PropDefine.Energy>=PropDefine.MaxEnergy){_surface.Toast("体力已满");return;}
+            if(!AdSystem.IsAdAvailable(AdIds.Tip))
+            {
+                AdSystem.Preload(AdIds.Tip);
+                _surface.Toast("广告加载中，稍后再试");
+                return;
+            }
+            int version=OpenVersion;
+            _watching=true;
+            try
+            {
+                bool earned=await AdSystem.ShowRewardedAdAsync(AdIds.Tip);
+                if(!IsOpen || OpenVersion!=version)return;
+                _surface.Toast(earned && PropDefine.ChangeEnergy(1)?"体力 +1":"未获得体力");
+                _surface.RefreshHome();
+            }
+            finally { _watching=false; }
+        }
+
+        protected override void OnUpdate() => _surface?.Tick();
+
+        protected override void OnClose()
+        {
+            AdSystem.ExitPage(AdIds.Tip);
+            base.OnClose();
+        }
     }
 }

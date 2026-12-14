@@ -1,6 +1,5 @@
 ﻿using DG.Tweening;
 using UnityEngine;
-using WeChatWASM;
 
 namespace GameLogic.GamePlay.CorePlay.View
 {
@@ -21,6 +20,17 @@ namespace GameLogic.GamePlay.CorePlay.View
         [SerializeField]
         private Transform slotRoot;
 
+        [SerializeField]
+        private Sprite[] scrapShadows = System.Array.Empty<Sprite>();
+
+        public Sprite FindScrapShadow(string spriteName)
+        {
+            string shadowName = spriteName + "-shadow";
+            foreach (var shadow in scrapShadows)
+                if (shadow != null && shadow.name == shadowName) return shadow;
+            return null;
+        }
+
         private Sequence _rootSeq;
         private readonly Transform[] _slots = new Transform[ScrapRound.SlotCount];
         private readonly Vector3[] _slotCenters = new Vector3[ScrapRound.SlotCount];
@@ -39,7 +49,7 @@ namespace GameLogic.GamePlay.CorePlay.View
         public Transform SlotRoot => slotRoot;
 
         public Transform ScrapContent { get; private set; }
-        public Vector2 ScrapArea => _inside.size * 0.79f;
+        public Vector2 ScrapArea => _inside.size * 0.90f;
         public int ScrapSortingLayer => _inside.sortingLayerID;
         public Vector3 SlotCenter(int index) => _slotCenters[index];
         public float SlotIconSize => _slotSize * slotRoot.lossyScale.x * 0.81f;
@@ -58,18 +68,21 @@ namespace GameLogic.GamePlay.CorePlay.View
             _binBounds.center = characterIkRoot.InverseTransformPoint(_binBounds.center);
             _rack = slotRoot.Find("Bg").GetComponent<SpriteRenderer>();
             _rackSize = _rack.bounds.size;
-            _slotSize = _rackSize.y * 0.76f;
+            // 槽间隔为槽宽的 9%，底托前壁占用下方空间。
+            const float gapRatio = 0.09f;
+            _slotSize = _rackSize.x * 0.94f / (_slots.Length + (_slots.Length - 1) * gapRatio);
 
             Transform slotContent = _rack.transform;
             Transform template = slotContent.Find("SlotItem");
             SpriteRenderer templateBg = template.GetComponentInChildren<SpriteRenderer>();
             Vector3 artSize = templateBg.bounds.size;
             float artSide = Mathf.Max(artSize.x, artSize.y);
-            float slotPitch = (_rackSize.x * 0.94f - _slotSize) / (_slots.Length - 1) / slotContent.lossyScale.x;
+            float slotPitch = _slotSize * (1f + gapRatio) / slotContent.lossyScale.x;
+            float slotY = _rackSize.y * 0.045f / slotContent.lossyScale.y;
             for (int i = 0; i < _slots.Length; i++)
             {
                 Transform slot = i == 0 ? template : Instantiate(template, slotContent, false);
-                slot.localPosition = Vector3.right * ((i - (_slots.Length - 1) * 0.5f) * slotPitch);
+                slot.localPosition = new Vector3((i - (_slots.Length - 1) * 0.5f) * slotPitch, slotY, 0f);
                 slot.localScale = Vector3.one * (_slotSize / artSide);
                 slot.GetComponentInChildren<SpriteRenderer>().sortingOrder = 601;
                 _slots[i] = slot;
@@ -83,6 +96,7 @@ namespace GameLogic.GamePlay.CorePlay.View
 
         public void SetScrapVisible(bool visible)
         {
+            backGround.gameObject.SetActive(visible);
             slotRoot.gameObject.SetActive(visible);
             characterIkRoot.gameObject.SetActive(visible);
         }
@@ -98,6 +112,7 @@ namespace GameLogic.GamePlay.CorePlay.View
 
         public void LayoutScrapBin(ContentViewLayoutData layout)
         {
+            BgAdapter();
             float scale = Mathf.Min(layout.AvailableWidth / _binBounds.size.x,
                 layout.AvailableHeight / _binBounds.size.y);
             var center = new Vector3((layout.Left.x + layout.Right.x) * 0.5f,
@@ -127,37 +142,19 @@ namespace GameLogic.GamePlay.CorePlay.View
 
         private void BgAdapter()
         {
-            float scaleNormal = 1920f / 1080f;
-            float currentScale = GetScreenHeight() / (float)GetScreenWidth();
-            if (scaleNormal > currentScale)
-            {
-                backGround.transform.localScale = (scaleNormal / currentScale) * Vector3.one * 0.68f;
-            }
-            else
-            {
-                backGround.transform.localScale = (currentScale / scaleNormal) * Vector3.one * 0.68f;
-            }
-        }
-        
-        
-        private int GetScreenWidth()
-        {
-#if UNITY_EDITOR
-            return Screen.width;
-#else
-            WindowInfo windowInfo = WX.GetWindowInfo();
-            return (int)windowInfo.screenWidth;
-#endif
-        }
+            Camera camera = Camera.main;
+            if (camera == null) return;
 
-        private int GetScreenHeight()
-        {
-#if UNITY_EDITOR
-            return Screen.height;
-#else
-            WindowInfo windowInfo = WX.GetWindowInfo();
-            return (int)windowInfo.screenHeight;
-#endif
+            // 一张无缝贴图横向包含两块砖，按屏宽等比平铺。
+            const float bricksAcross = 6f;
+            float height = camera.orthographicSize * 2f;
+            float width = height * camera.aspect;
+            float scale = width * 2f / (bricksAcross * backGround.sprite.bounds.size.x);
+            backGround.transform.localScale = new Vector3(scale, scale, 1f);
+            backGround.size = new Vector2(width, height) / scale;
+            Vector3 center = camera.transform.position;
+            center.z = backGround.transform.position.z;
+            backGround.transform.position = center;
         }
     }
 }

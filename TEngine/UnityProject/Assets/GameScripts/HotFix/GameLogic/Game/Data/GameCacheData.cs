@@ -13,6 +13,8 @@ namespace GameLogic.Data
         public int tipCount;
         public int resetCount;
         public int nextCount;
+        // 用已消耗数存档，旧存档缺少字段时自然表示满体力。
+        public int spentEnergy;
     }
 
     /// <summary>
@@ -22,6 +24,7 @@ namespace GameLogic.Data
     [Serializable]
     public class GameCacheData
     {
+        public CollectionData collection;
         public bool firstLevelGuideCompleted;
         public string biAllLevelsCompletedVersion;
         // ===== 关卡缓存 =====
@@ -39,6 +42,8 @@ namespace GameLogic.Data
         /// <summary>初始化所有子缓存（首次使用时调用）</summary>
         public void InitAll()
         {
+            collection ??= new CollectionData();
+            collection.Initialize();
             if (corePlaySaveData == null)
                 corePlaySaveData = new CorePlaySaveData();
 

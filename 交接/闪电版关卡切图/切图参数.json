@@ -1,0 +1,552 @@
+{
+  "alley-paving": {
+    "width": 360,
+    "height": 360,
+    "mode": "Tiled",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "39ca1c68f8544ce9a7c7634f3f47aa1c",
+    "ppu": 200
+  },
+  "bin-front": {
+    "width": 822,
+    "height": 148,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "2997ff01de89ffa468665cf42cce2e22",
+    "ppu": 200
+  },
+  "bin-inner": {
+    "width": 292,
+    "height": 282,
+    "mode": "Sliced",
+    "borderLBRTop": [
+      130,
+      100,
+      130,
+      150
+    ],
+    "guid": "ceee65c64346b6040b9201f67370c194",
+    "ppu": 150,
+    "sourceSize": [
+      776,
+      693
+    ],
+    "middle": [
+      32,
+      32
+    ]
+  },
+  "bin-rim": {
+    "width": 228,
+    "height": 204,
+    "mode": "Sliced",
+    "borderLBRTop": [
+      110,
+      86,
+      110,
+      110
+    ],
+    "guid": "454823659688bc64d8171fedbafdf15c",
+    "ppu": 150,
+    "sourceSize": [
+      795,
+      714
+    ],
+    "middle": [
+      8,
+      8
+    ]
+  },
+  "bin-shadow": {
+    "width": 301,
+    "height": 355,
+    "mode": "Sliced",
+    "borderLBRTop": [
+      147,
+      200,
+      148,
+      149
+    ],
+    "guid": "e4b9493c71a4102a654055bde8a42da5",
+    "ppu": 150,
+    "sourceSize": [
+      843,
+      913
+    ],
+    "middle": [
+      6,
+      6
+    ],
+    "trimLBRTop": [
+      1,
+      6,
+      0,
+      1
+    ]
+  },
+  "btn-arrow": {
+    "width": 144,
+    "height": 145,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "45b065fe45f82003005614d8a2dd335c",
+    "ppu": 100
+  },
+  "btn-setting": {
+    "width": 144,
+    "height": 147,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "6713d3ec79d429a45d53239f635b66a4",
+    "ppu": 100
+  },
+  "energy-add": {
+    "width": 104,
+    "height": 108,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "79ad5d1fabb6228d0f84e051bb57f81d",
+    "ppu": 100
+  },
+  "energy-bg": {
+    "width": 110,
+    "height": 86,
+    "mode": "Sliced",
+    "borderLBRTop": [
+      49,
+      40,
+      49,
+      40
+    ],
+    "guid": "b8c3829c204f5002b04e526b9a8bc76f",
+    "ppu": 100,
+    "sourceSize": [
+      360,
+      89
+    ],
+    "middle": [
+      12,
+      6
+    ]
+  },
+  "energy-icon": {
+    "width": 92,
+    "height": 128,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "7809d5be5f2116c250d294b14a28ee12",
+    "ppu": 100
+  },
+  "flower-bottom-left": {
+    "width": 240,
+    "height": 274,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "6a60cdb56ffb8f65324933e27c8fb818",
+    "ppu": 100
+  },
+  "flower-bottom-right": {
+    "width": 240,
+    "height": 261,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "52232f1261edcc7e5d2ebf48e3acdb92",
+    "ppu": 100
+  },
+  "leaf-top-right": {
+    "width": 400,
+    "height": 334,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "343ed112e12e3a9bd98afba7564a4826",
+    "ppu": 100
+  },
+  "order-bg": {
+    "width": 184,
+    "height": 158,
+    "mode": "Sliced",
+    "borderLBRTop": [
+      84,
+      76,
+      84,
+      76
+    ],
+    "guid": "e14d43056fd0f1d9c68a018b51d256b1",
+    "ppu": 100,
+    "sourceSize": [
+      460,
+      166
+    ],
+    "middle": [
+      16,
+      6
+    ]
+  },
+  "order-ring": {
+    "width": 30,
+    "height": 88,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "ec1679a07353e375c7369130dff010e3",
+    "ppu": 100
+  },
+  "prop-bg-blue": {
+    "width": 300,
+    "height": 300,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "a0d0c0355720e4505f27532ab2f5a909",
+    "ppu": 100
+  },
+  "prop-bg-red": {
+    "width": 300,
+    "height": 300,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "270e58320f821a812cdbecab004cf1ee",
+    "ppu": 100
+  },
+  "prop-bg-yellow": {
+    "width": 300,
+    "height": 300,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "279e80c892652dea2dd26ddc0988db2a",
+    "ppu": 100
+  },
+  "prop-collect": {
+    "width": 233,
+    "height": 230,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "feb8357acc40a0cf31d10c4a24518046",
+    "ppu": 100
+  },
+  "prop-label-bg": {
+    "width": 136,
+    "height": 102,
+    "mode": "Sliced",
+    "borderLBRTop": [
+      55,
+      56,
+      67,
+      40
+    ],
+    "guid": "6c9ad25340d12055995d9bdfa632ca36",
+    "ppu": 100,
+    "sourceSize": [
+      270,
+      110
+    ],
+    "middle": [
+      14,
+      6
+    ]
+  },
+  "prop-remove": {
+    "width": 221,
+    "height": 217,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "78ffc07ac71b5337da7711789216ee66",
+    "ppu": 100
+  },
+  "prop-shadow": {
+    "width": 193,
+    "height": 200,
+    "mode": "Sliced",
+    "borderLBRTop": [
+      94,
+      102,
+      93,
+      92
+    ],
+    "guid": "7944596a40be19c17d98ae2972c15dc1",
+    "ppu": 100,
+    "sourceSize": [
+      278,
+      280
+    ],
+    "middle": [
+      6,
+      6
+    ],
+    "trimLBRTop": [
+      6,
+      4,
+      7,
+      6
+    ]
+  },
+  "prop-shuffle": {
+    "width": 235,
+    "height": 204,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "a44431f1eb0d15f4c8b16a13b15a99bc",
+    "ppu": 100
+  },
+  "rack-shadow": {
+    "width": 186,
+    "height": 164,
+    "mode": "Sliced",
+    "borderLBRTop": [
+      90,
+      79,
+      90,
+      79
+    ],
+    "guid": "9c7f1e986a8281fcac810fb9f1a9b290",
+    "ppu": 100,
+    "sourceSize": [
+      1056,
+      195
+    ],
+    "middle": [
+      6,
+      6
+    ]
+  },
+  "rack": {
+    "width": 130,
+    "height": 115,
+    "mode": "Sliced",
+    "borderLBRTop": [
+      53,
+      54,
+      53,
+      49
+    ],
+    "guid": "238b42c11fe6d5d4fbb1076b9fc09f6a",
+    "ppu": 100,
+    "sourceSize": [
+      887,
+      164
+    ],
+    "middle": [
+      24,
+      12
+    ]
+  },
+  "remain-bg": {
+    "width": 114,
+    "height": 90,
+    "mode": "Sliced",
+    "borderLBRTop": [
+      51,
+      42,
+      51,
+      42
+    ],
+    "guid": "c620436c151908491b1f6b71f5e585d1",
+    "ppu": 100,
+    "sourceSize": [
+      312,
+      94
+    ],
+    "middle": [
+      12,
+      6
+    ]
+  },
+  "slot": {
+    "width": 116,
+    "height": 116,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "e695c97817b96914f9099d31e40de628",
+    "ppu": 100
+  },
+  "sunlight": {
+    "width": 570,
+    "height": 508,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "1b052e2c187784db9ca0f08edb79da18",
+    "ppu": 100
+  },
+  "prop-coin-bg": {
+    "width": 97,
+    "height": 75,
+    "mode": "Sliced",
+    "borderLBRTop": [
+      40,
+      40,
+      47,
+      30
+    ],
+    "guid": "0d1afd2cb6c8e2c6f6265af3361af6c7",
+    "ppu": 100,
+    "sourceSize": [
+      181,
+      79
+    ],
+    "middle": [
+      10,
+      5
+    ]
+  },
+  "prop-ad-bg": {
+    "width": 114,
+    "height": 93,
+    "mode": "Sliced",
+    "borderLBRTop": [
+      49,
+      51,
+      57,
+      36
+    ],
+    "guid": "c24f2283e6e45bdfc8b750cb496e6bb6",
+    "ppu": 100,
+    "sourceSize": [
+      148,
+      101
+    ],
+    "middle": [
+      8,
+      6
+    ]
+  },
+  "prop-count-bg": {
+    "width": 112,
+    "height": 115,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "0889356c979986ed105ea9c2e5d95dc6",
+    "ppu": 100
+  },
+  "prop-coin-icon": {
+    "width": 98,
+    "height": 101,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "fa6ec440d904ee48267c455b141fc230",
+    "ppu": 100
+  },
+  "prop-ad-icon": {
+    "width": 100,
+    "height": 94,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "4e92ea9da316ddc0f866246fe63f4ce3",
+    "ppu": 100
+  },
+  "prop-ad-loading": {
+    "width": 96,
+    "height": 96,
+    "mode": "Simple",
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "guid": "7d42dbf3d39ee71ae2f106914378a96b",
+    "ppu": 100
+  }
+}

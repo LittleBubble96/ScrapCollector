@@ -1,0 +1,21 @@
+[
+  {
+    "id": 1,
+    "goldStart": 10,
+    "goldStep": 200,
+    "goldLimit": 20,
+    "redStart": 30,
+    "redStep": 100,
+    "redLimit": 50,
+    "fullWeight": 50,
+    "exchange": 1,
+    "thresholds": [
+      1,
+      2,
+      5
+    ],
+    "levelStep": 15,
+    "cost": 1,
+    "cycle": 30
+  }
+]

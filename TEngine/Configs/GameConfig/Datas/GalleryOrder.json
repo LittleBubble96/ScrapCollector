@@ -1,0 +1,42 @@
+[
+  {
+    "id": 1,
+    "title": "街角小巷",
+    "difficulty": "简单",
+    "pieceCount": 60,
+    "capacity": 20,
+    "types": 6,
+    "parcel": 25,
+    "safe": 5
+  },
+  {
+    "id": 2,
+    "title": "旧货市场",
+    "difficulty": "困难",
+    "pieceCount": 90,
+    "capacity": 23,
+    "types": 8,
+    "parcel": 40,
+    "safe": 10
+  },
+  {
+    "id": 3,
+    "title": "沿街商铺",
+    "difficulty": "超难",
+    "pieceCount": 102,
+    "capacity": 26,
+    "types": 10,
+    "parcel": 55,
+    "safe": 20
+  },
+  {
+    "id": 4,
+    "title": "仓库清场",
+    "difficulty": "绝难",
+    "pieceCount": 132,
+    "capacity": 27,
+    "types": 10,
+    "parcel": 70,
+    "safe": 35
+  }
+]

@@ -1,0 +1,137 @@
+{
+  "collection-panel": {
+    "size": [
+      120,
+      136
+    ],
+    "borderLBRTop": [
+      56,
+      68,
+      56,
+      60
+    ],
+    "mode": "Sliced",
+    "file": "紧凑切图/collection-panel.png",
+    "bytes": 11451
+  },
+  "collection-frame": {
+    "size": [
+      76,
+      86
+    ],
+    "borderLBRTop": [
+      34,
+      38,
+      34,
+      40
+    ],
+    "mode": "Sliced",
+    "file": "紧凑切图/collection-frame.png",
+    "bytes": 3729
+  },
+  "collection-action": {
+    "size": [
+      124,
+      140
+    ],
+    "borderLBRTop": [
+      58,
+      70,
+      58,
+      64
+    ],
+    "mode": "Sliced",
+    "file": "紧凑切图/collection-action.png",
+    "bytes": 9762
+  },
+  "collection-meter": {
+    "size": [
+      38,
+      42
+    ],
+    "borderLBRTop": [
+      17,
+      20,
+      17,
+      18
+    ],
+    "mode": "Sliced",
+    "file": "紧凑切图/collection-meter.png",
+    "bytes": 2023
+  },
+  "collection-fill": {
+    "size": [
+      32,
+      36
+    ],
+    "borderLBRTop": [
+      14,
+      15,
+      14,
+      15
+    ],
+    "mode": "Sliced",
+    "file": "紧凑切图/collection-fill.png",
+    "bytes": 1109
+  },
+  "order-bg": {
+    "size": [
+      184,
+      158
+    ],
+    "borderLBRTop": [
+      84,
+      76,
+      84,
+      76
+    ],
+    "mode": "Sliced",
+    "file": "../../TEngine/UnityProject/Assets/AssetRaw/UI/Game/order-bg.png",
+    "bytes": 38860
+  },
+  "remain-bg": {
+    "size": [
+      114,
+      90
+    ],
+    "borderLBRTop": [
+      51,
+      42,
+      51,
+      42
+    ],
+    "mode": "Sliced",
+    "file": "../../TEngine/UnityProject/Assets/AssetRaw/UI/Game/remain-bg.png",
+    "bytes": 14666
+  },
+  "alley-paving": {
+    "size": [
+      360,
+      360
+    ],
+    "borderLBRTop": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "mode": "Tiled",
+    "file": "../../TEngine/UnityProject/Assets/AssetRaw/UI/Game/alley-paving.png",
+    "bytes": 173819
+  },
+  "prop-label-bg": {
+    "size": [
+      136,
+      102
+    ],
+    "borderLBRTop": [
+      55,
+      56,
+      67,
+      40
+    ],
+    "mode": "Sliced",
+    "file": "../../TEngine/UnityProject/Assets/AssetRaw/UI/Game/prop-label-bg.png",
+    "bytes": 19875
+  }
+}

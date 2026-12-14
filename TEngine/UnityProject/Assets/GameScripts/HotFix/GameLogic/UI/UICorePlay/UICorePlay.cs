@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using GameLogic.GamePlay.CorePlay;
 using Cysharp.Threading.Tasks;
 using GameLogic.Localization;
@@ -17,7 +17,15 @@ namespace GameLogic
     {
         private RTLTextMeshPro _levelNameText;
 
-        // private RTLTextMeshPro _answerDisplayText;
+        private RTLTextMeshPro _energyText;
+        private RectTransform _header;
+        private RectTransform _footer;
+        private Transform _energyIcon;
+        private Transform _energyLoading;
+        private bool _addingEnergy;
+        private Vector2 _panelSize;
+        private const string Header = "Panel/m_HeaderRoot/";
+        private const string Footer = "Panel/m_FooterRoot/";
         private RTLTextMeshPro _titleDesText;
         private RTLTextMeshPro _submitBtnText;
 
@@ -46,7 +54,6 @@ namespace GameLogic
             _motivationInstance.activeInHierarchy && _motivationTimeRemaining > 0f;
         
         private CorePlayLayoutWidget _layoutWidget;
-        private Transform _propsRoot;
         private Vector2Int _layoutScreen;
         private ScrapRound _scrapRound;
         
@@ -60,21 +67,32 @@ namespace GameLogic
         protected override void ScriptGenerator()
         {
             base.ScriptGenerator();
-            _levelNameText = FindChildComponent<RTLTextMeshPro>("Panel/TitleRoot/Titile");
-            // _answerDisplayText = FindChildComponent<RTLTextMeshPro>("Answer");
-            _titleDesText = FindChildComponent<RTLTextMeshPro>("Panel/TitleRoot/des");
-            _submitBtnText = FindChildComponent<RTLTextMeshPro>("Panel/Buttom/SubmitBtn/m_text");
-            _submitButton = CreateWidget<XYButton>("Panel/Buttom/SubmitBtn");
-            _toastRoot = FindChildComponent<Transform>("Panel/Toast");
-            _toastTmp = FindChildComponent<RTLTextMeshPro>("Panel/Toast/UIToastEffect/bg/m_text");
+            _header = FindChildComponent<RectTransform>("Panel/m_HeaderRoot");
+            _footer = FindChildComponent<RectTransform>("Panel/m_FooterRoot");
+            _levelNameText = FindChildComponent<RTLTextMeshPro>(Header + "TitleRoot/m_OrderText");
+            _titleDesText = FindChildComponent<RTLTextMeshPro>(Header + "TitleRoot/m_RemainingText");
+            _energyText = FindChildComponent<RTLTextMeshPro>(Header + "EnergyRoot/m_EnergyText");
+            const string add = Header + "EnergyRoot/m_AddRoot";
+            _energyIcon = FindChildComponent<Transform>(add + "/m_AddIcon");
+            _energyLoading = FindChildComponent<Transform>(add + "/m_Loading");
+            CreateWidget<XYButton>(add).OnAddListener(() => AddEnergyAsync().Forget());
+            CreateWidget<XYButton>(Header + "m_SettingsRoot").OnAddListener(() => GameModule.UI.ShowUIAsync<UISetting>());
+            CreateWidget<XYButton>(Header + "m_BackRoot").OnAddListener(() =>
+            {
+                if (GameManager.Instance.CurrentView?.ScrapView?.Busy == true) return;
+                GameManager.Instance.ReturnToHome();
+            });
+            _submitBtnText = FindChildComponent<RTLTextMeshPro>(Footer + "m_SubmitRoot/m_SubmitText");
+            _submitButton = CreateWidget<XYButton>(Footer + "m_SubmitRoot");
+            _toastRoot = FindChildComponent<Transform>("Panel/m_ToastRoot");
+            _toastTmp = FindChildComponent<RTLTextMeshPro>("Panel/m_ToastRoot/UIToastEffect/bg/m_text");
             _motivationPos = FindChildComponent<Transform>("Panel/Layout/MotivationPos");
             _layoutWidget = CreateWidget<CorePlayLayoutWidget>("Panel/Layout");
-            _propsRoot = FindChildComponent<Transform>("Panel/Buttom/Props");
-            _tipsPropWidget = CreateWidget<CorePlayPropWidget>("Panel/Buttom/Props/TipProp");
+            _tipsPropWidget = CreateWidget<CorePlayPropWidget>(Footer + "m_PropsRoot/m_RemoveRoot");
             _tipsPropWidget.OnInit(PropType.Tip);
-            _resetPropWidget = CreateWidget<CorePlayPropWidget>("Panel/Buttom/Props/ResetProp");
+            _resetPropWidget = CreateWidget<CorePlayPropWidget>(Footer + "m_PropsRoot/m_ShuffleRoot");
             _resetPropWidget.OnInit(PropType.Reset);
-            _nextPropWidget = CreateWidget<CorePlayPropWidget>("Panel/Buttom/Props/NextProp");
+            _nextPropWidget = CreateWidget<CorePlayPropWidget>(Footer + "m_PropsRoot/m_CollectRoot");
             _nextPropWidget.OnInit(PropType.Next);
             _submitButton.OnAddListener(OnSubmit);
         }
@@ -85,6 +103,11 @@ namespace GameLogic
         {
             if (_scrapRound != null)
             {
+                if (PropDefine.Energy == 0)
+                {
+                    ShowResultTip(false, "体力不足，点击闪电旁的加号补充");
+                    return;
+                }
                 GameManager.Instance.RetryScrapRound();
                 return;
             }
@@ -109,12 +132,16 @@ namespace GameLogic
             var corePlay = GameManager.Instance.CurrentGamePlay as CorePlayGamePlay;
             _scrapRound = corePlay?.Scrap;
             _lastObservedAnswerCount = corePlay?.FoundAnswerIndices.Count ?? 0;
-            _propsRoot.gameObject.SetActive(_scrapRound == null);
             _submitButton.gameObject.SetActive(_scrapRound == null);
             _toastRoot.gameObject.SetActive(false);
 
-            GameEvent.Send(EventDefine.Event_UITopUpdate, new UITopData(showCoin: true, showBack: true));
+            GameEvent.Send(EventDefine.Event_UITopUpdate, new UITopData(showCoin: false, showBack: false));
             GameEvent.Send(EventDefine.Event_UITopCoinUpdate, PropDefine.CoinCount);
+            AdSystem.EnterPage(AdIds.Tip, AdIds.Next);
+            _tipsPropWidget.Refresh();
+            _resetPropWidget.Refresh();
+            _nextPropWidget.Refresh();
+            RefreshEnergy();
             RefreshLayout();
             if (_scrapRound != null)
             {
@@ -122,10 +149,6 @@ namespace GameLogic
                 return;
             }
 
-            AdSystem.EnterPage(AdIds.Tip, AdIds.Next);
-            _tipsPropWidget.Refresh();
-            _resetPropWidget.Refresh();
-            _nextPropWidget.Refresh();
             if (corePlay != null)
             {
                 _titleDesText.text = string.Format(LocalizationHelper.GetLocalText(LanguageKey.game_des), corePlay.GetRequiredAnswerCount());
@@ -137,15 +160,60 @@ namespace GameLogic
         {
             _layoutScreen = new Vector2Int(Screen.width, Screen.height);
             _layoutWidget.Activate();
+            _panelSize = ((RectTransform)_header.parent).rect.size;
+            float scale = Mathf.Clamp(_panelSize.x / 1080f, 0.01f, 1f);
+            _header.localScale = _footer.localScale = Vector3.one * scale;
+            _toastRoot.localScale = Vector3.one * scale;
+        }
+
+        private void RefreshEnergy()
+        {
+            _energyText.text = $"{PropDefine.Energy}/{PropDefine.MaxEnergy}";
+            bool loading = _addingEnergy || (PropDefine.Energy < PropDefine.MaxEnergy && AdSystem.IsLoading(AdIds.Tip));
+            _energyIcon.gameObject.SetActive(!loading);
+            _energyLoading.gameObject.SetActive(loading);
+        }
+
+        private async UniTask AddEnergyAsync()
+        {
+            if (_addingEnergy || AdSystem.IsBusy(AdIds.Tip)) return;
+            if (PropDefine.Energy >= PropDefine.MaxEnergy)
+            {
+                ShowResultTip(false, "体力已满");
+                return;
+            }
+            if (!AdSystem.IsAdAvailable(AdIds.Tip))
+            {
+                AdSystem.Preload(AdIds.Tip);
+                ShowResultTip(false, "广告加载中，稍后再试");
+                RefreshEnergy();
+                return;
+            }
+            int version = OpenVersion;
+            _addingEnergy = true;
+            RefreshEnergy();
+            try
+            {
+                bool earned = await AdSystem.ShowRewardedAdAsync(AdIds.Tip);
+                if (!IsOpen || OpenVersion != version) return;
+                if (earned && PropDefine.ChangeEnergy(1)) ShowResultTip(false, "体力 +1");
+                else ShowResultTip(false, "未获得体力");
+            }
+            finally
+            {
+                _addingEnergy = false;
+                if (IsOpen && !IsDestroyed) RefreshEnergy();
+            }
         }
 
         private void RefreshScrapHud()
         {
             if (_scrapRound == null) return;
-            _levelNameText.text = $"第 {GameManager.Instance.CurrentGamePlay.CurrentLevelId} 单";
+            var order = ConfigSystem.Instance.Tables.TbOrder.GetOrDefault(GameManager.Instance.Collection.activeOrder);
+            _levelNameText.text = order != null ? order.Title : $"第 {GameManager.Instance.CurrentGamePlay.CurrentLevelId} 单";
             bool full = _scrapRound.State == ScrapRoundState.Full;
-            _titleDesText.text = full ? "槽位已满" : $"桶内剩余 {_scrapRound.Remaining} 件";
-            _submitBtnText.text = "重试";
+            _titleDesText.text = full ? "槽位已满" : $"剩余 {_scrapRound.Remaining}";
+            _submitBtnText.text = "重试 -1体力";
             _submitButton.gameObject.SetActive(full);
         }
 
@@ -157,7 +225,18 @@ namespace GameLogic
 
         protected override void OnUpdate()
         {
-            if (_layoutScreen.x != Screen.width || _layoutScreen.y != Screen.height) RefreshLayout();
+            if (_layoutScreen.x != Screen.width || _layoutScreen.y != Screen.height ||
+                _panelSize != ((RectTransform)_header.parent).rect.size) RefreshLayout();
+            if (_energyLoading.gameObject.activeSelf)
+            {
+                if (!_addingEnergy && !AdSystem.IsLoading(AdIds.Tip)) RefreshEnergy();
+                else _energyLoading.Rotate(0, 0, -270f * Time.unscaledDeltaTime);
+            }
+            if (_isShowingTip)
+            {
+                _resultTipTimer -= Time.unscaledDeltaTime;
+                if (_resultTipTimer <= 0) HideResultTip();
+            }
             if (_scrapRound != null) return;
 
             var manager = GameManager.Instance;
@@ -167,12 +246,7 @@ namespace GameLogic
             {
                 _guideRequested = true;
                 GameModule.UI.ShowUIAsync<UIGuide>(game, manager.CurrentView,
-                    FindChildComponent<RectTransform>("Panel/Buttom/SubmitBtn"));
-            }
-            if (_isShowingTip)
-            {
-                _resultTipTimer -= Time.deltaTime;
-                if (_resultTipTimer <= 0) HideResultTip();
+                    _submitButton.rectTransform);
             }
             if (_motivationTimeRemaining > 0f)
             {
@@ -201,7 +275,7 @@ namespace GameLogic
 
         private void OnMotivationLevelCompleted(int levelId)
         {
-            if (GameManager.Instance.CurrentGamePlay is CorePlayGamePlay game && game.CurrentLevelId == levelId)
+            if (_scrapRound == null && GameManager.Instance.CurrentGamePlay is CorePlayGamePlay game && game.CurrentLevelId == levelId)
                 ShowMotivationForProgressAsync(game).Forget();
         }
 
