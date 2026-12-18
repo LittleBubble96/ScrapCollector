@@ -213,16 +213,24 @@ namespace GameLogic
         {
             if (id <= 0 || Collection.HasRewards)
                 return UniTask.CompletedTask;
-            return StartCorePlay(HomeLevelId, Collection.activeOrder != id ? "order" : "resume", id);
+            return StartCorePlay(HomeLevelId, "order", id);
+        }
+
+        public UniTask ResumeGame()
+        {
+            if (Collection.activeOrder <= 0 || Collection.HasRewards)
+                return UniTask.CompletedTask;
+            return StartCorePlay(HomeLevelId, "resume");
         }
 
         private async UniTask StartCorePlay(int levelId, string entry, int orderId = 0)
         {
             if (_isStartingLevel || !IsLevelUnlocked(levelId)) return;
-            // 选单时保留旧局，只有确认另一单才扣体力。加载失败恢复原棋盘。
+            // 订单 ID 代表档位。选单确认一律新开，只有主页继续游戏才读取旧局。
             int previousOrder = Collection.activeOrder;
             var previousBoard = Collection.board;
-            bool charge = orderId > 0 && previousOrder != orderId;
+            bool charge = orderId > 0;
+            if (charge) EnergySystem.Sync();
             int cost = charge ? ConfigSystem.Instance.Tables.TbRule.Get(1).Cost : 0;
             if (cost > PropDefine.Energy) return;
             _isStartingLevel = true;
@@ -237,10 +245,9 @@ namespace GameLogic
                 _corePlayView.OnEnterGameAnim();
                 if (charge)
                 {
-                    if (PropDefine.Energy < cost) return;
+                    if (!EnergySystem.Change(-cost, publish: false)) return;
                     Collection.activeOrder = orderId;
                     Collection.board = null;
-                    _cacheManager.CacheData.gamePropData.spentEnergy += cost;
                 }
                 bool started = false;
                 try { started = TryLoadPlayableLevel(levelId, entry); }
@@ -248,19 +255,20 @@ namespace GameLogic
                 {
                     if (!started && charge)
                     {
-                        _cacheManager.CacheData.gamePropData.spentEnergy -= cost;
+                        EnergySystem.Change(cost, publish: false);
                         Collection.activeOrder = previousOrder;
                         Collection.board = previousBoard;
                         _cacheManager.Save();
                     }
                 }
                 if (!started) return;
+                if (charge) EnergySystem.Publish();
 
                 Log.Info($"[GameManager] CorePlay 启动，当前关卡: {levelId}");
+                GameModule.UI.HideUI<UIHome>();
                 GameModule.UI.ShowUIAsync<UICorePlay>();
                 GameModule.UI.CloseUI<UISelectLevel>();
                 GameModule.UI.CloseUI<UIFinish>();
-                GameModule.UI.CloseUI<UIHome>();
             }
             finally
             {
@@ -435,7 +443,7 @@ namespace GameLogic
             _corePlayView?.OnEndGameAnim();
             CurrentGamePlay?.EndGame();
             
-            GameModule.UI.CloseUI<UICorePlay>();
+            GameModule.UI.HideUI<UICorePlay>();
             GameModule.UI.CloseUI<UIFinish>();
             GameModule.UI.CloseUI<UISelectLevel>();
             GameModule.UI.ShowUIAsync<UIHome>(showOrders);

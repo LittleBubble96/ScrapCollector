@@ -88,6 +88,7 @@ public partial class GameApp
             StartupTelemetry.Start(startupStep);
             GMSingle.Instance.Activate();
             InitSetting();
+            GameFeedback.Preload();
             AudioSystem.Instance.PlayBgm(AudioDefine.game_Bgm ,0.4f);
             StartupTelemetry.Success(startupStep);
             GameEvent.Send(EventDefine.GameStartSuccessEvent);

@@ -8,7 +8,7 @@
 namespace GameLogic.Localization
 {
     /// <summary>
-    /// 多语言 Key 常量类（共 111 个 Key）。
+    /// 多语言 Key 常量类（共 195 个 Key）。
     /// </summary>
     public static class LanguageKey
     {
@@ -123,5 +123,89 @@ namespace GameLogic.Localization
         public const string select_level_enter_with_id = "select_level_enter_with_id";
         public const string home_level_number = "home_level_number";
         public const string home_all_levels_complete = "home_all_levels_complete";
+        public const string recycle_home = "recycle_home";
+        public const string recycle_tasks = "recycle_tasks";
+        public const string recycle_stock = "recycle_stock";
+        public const string recycle_album = "recycle_album";
+        public const string recycle_shop = "recycle_shop";
+        public const string recycle_daily = "recycle_daily";
+        public const string recycle_sign = "recycle_sign";
+        public const string recycle_progress = "recycle_progress";
+        public const string recycle_reset = "recycle_reset";
+        public const string recycle_one = "recycle_one";
+        public const string recycle_match = "recycle_match";
+        public const string recycle_collect = "recycle_collect";
+        public const string recycle_open = "recycle_open";
+        public const string recycle_three = "recycle_three";
+        public const string recycle_claim = "recycle_claim";
+        public const string recycle_got = "recycle_got";
+        public const string recycle_go = "recycle_go";
+        public const string recycle_double = "recycle_double";
+        public const string recycle_day = "recycle_day";
+        public const string recycle_keep = "recycle_keep";
+        public const string recycle_parcel = "recycle_parcel";
+        public const string recycle_small = "recycle_small";
+        public const string recycle_large = "recycle_large";
+        public const string recycle_loading = "recycle_loading";
+        public const string recycle_cancel = "recycle_cancel";
+        public const string recycle_finish = "recycle_finish";
+        public const string recycle_coins = "recycle_coins";
+        public const string recycle_energy = "recycle_energy";
+        public const string recycle_award = "recycle_award";
+        public const string recycle_rank = "recycle_rank";
+        public const string recycle_lit = "recycle_lit";
+        public const string recycle_worth = "recycle_worth";
+        public const string recycle_all = "recycle_all";
+        public const string recycle_green = "recycle_green";
+        public const string recycle_blue = "recycle_blue";
+        public const string recycle_purple = "recycle_purple";
+        public const string recycle_gold = "recycle_gold";
+        public const string recycle_red = "recycle_red";
+        public const string recycle_full = "recycle_full";
+        public const string recycle_unowned = "recycle_unowned";
+        public const string recycle_start = "recycle_start";
+        public const string recycle_rare = "recycle_rare";
+        public const string recycle_epic = "recycle_epic";
+        public const string recycle_range = "recycle_range";
+        public const string recycle_item_1 = "recycle_item_1";
+        public const string recycle_item_2 = "recycle_item_2";
+        public const string recycle_item_3 = "recycle_item_3";
+        public const string recycle_item_4 = "recycle_item_4";
+        public const string recycle_item_5 = "recycle_item_5";
+        public const string recycle_item_6 = "recycle_item_6";
+        public const string recycle_item_7 = "recycle_item_7";
+        public const string recycle_item_8 = "recycle_item_8";
+        public const string recycle_item_9 = "recycle_item_9";
+        public const string recycle_item_10 = "recycle_item_10";
+        public const string recycle_item_11 = "recycle_item_11";
+        public const string recycle_item_12 = "recycle_item_12";
+        public const string recycle_item_13 = "recycle_item_13";
+        public const string recycle_item_14 = "recycle_item_14";
+        public const string recycle_item_15 = "recycle_item_15";
+        public const string recycle_item_16 = "recycle_item_16";
+        public const string recycle_item_17 = "recycle_item_17";
+        public const string recycle_item_18 = "recycle_item_18";
+        public const string recycle_item_19 = "recycle_item_19";
+        public const string recycle_item_20 = "recycle_item_20";
+        public const string recycle_item_21 = "recycle_item_21";
+        public const string recycle_item_22 = "recycle_item_22";
+        public const string recycle_item_23 = "recycle_item_23";
+        public const string recycle_item_24 = "recycle_item_24";
+        public const string recycle_item_25 = "recycle_item_25";
+        public const string recycle_item_26 = "recycle_item_26";
+        public const string recycle_item_27 = "recycle_item_27";
+        public const string recycle_item_28 = "recycle_item_28";
+        public const string recycle_item_29 = "recycle_item_29";
+        public const string recycle_item_30 = "recycle_item_30";
+        public const string recycle_detail = "recycle_detail";
+        public const string recycle_view = "recycle_view";
+        public const string recycle_level = "recycle_level";
+        public const string recycle_count = "recycle_count";
+        public const string recycle_missing = "recycle_missing";
+        public const string recycle_price = "recycle_price";
+        public const string recycle_value = "recycle_value";
+        public const string recycle_units = "recycle_units";
+        public const string recycle_exclusive = "recycle_exclusive";
+        public const string recycle_source = "recycle_source";
     }
 }

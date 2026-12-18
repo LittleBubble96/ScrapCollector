@@ -22,6 +22,7 @@ namespace GameLogic
 
         private Slider _musicVolume;
         private Slider _soundVolume;
+        private Toggle _vibration;
 
         private TMP_Dropdown _dropdown;
         private bool _hasInitDropdown;
@@ -48,6 +49,13 @@ namespace GameLogic
             
             _musicVolume =FindChildComponent<Slider>("Panel/MusicSlider");
             _soundVolume = FindChildComponent<Slider>("Panel/SfxSlider");
+            // 沿用设置面板内闲置的通知行，放在音效与语言之间。
+            _vibration = FindChildComponent<Toggle>("Panel/Toggle Dot Red");
+            _settingNotificationTmp.rectTransform.anchoredPosition = new Vector2(-206.5f, -33f);
+            _vibration.GetComponent<RectTransform>().anchoredPosition = new Vector2(193f, -33f);
+            _settingNotificationTmp.gameObject.SetActive(true);
+            _vibration.gameObject.SetActive(true);
+            _vibration.onValueChanged.AddListener(OnVibrationChanged);
 
             _bgCloseBtn = CreateWidget<XYButton>("closeBtn");
             _closeBtn = CreateWidget<XYButton>("Panel/Close");
@@ -67,6 +75,14 @@ namespace GameLogic
         protected override void OnOutAnimation()
         {
             _animation.PlayAnimWithDelayAnimLen(_hideAnim, base.OnOutAnimation, CloseToken).Forget();
+        }
+
+        private void OnVibrationChanged(bool enabled)
+        {
+            var cache = GameManager.Instance.CacheManager;
+            cache.CacheData.gameSettingsData.vibrationDisabled = !enabled;
+            cache.Save();
+            if (enabled) GameFeedback.Pulse("light");
         }
 
         private void OnMusicVolumeChanged(float value)
@@ -89,6 +105,7 @@ namespace GameLogic
             {
                 _musicVolume.value = cacheData.MusicVolume;
                 _soundVolume.value = cacheData.SoundVolume;
+                _vibration.SetIsOnWithoutNotify(!cacheData.vibrationDisabled);
             }
             RefreshText();
             RefreshLanguageDropdown();
@@ -106,7 +123,7 @@ namespace GameLogic
             _titleTmp.text = LocalizationHelper.GetLocalText(LanguageKey.setting_title);
             _settingMusicTmp.text = LocalizationHelper.GetLocalText(LanguageKey.setting_music);
             _settingSfxTmp.text = LocalizationHelper.GetLocalText(LanguageKey.setting_sfx);
-            _settingNotificationTmp.text = LocalizationHelper.GetLocalText(LanguageKey.setting_notify);
+            _settingNotificationTmp.text = GameLocalizationManager.Instance.CurrentLanguageCode == "Ch" ? "触感" : "Vibration";
             _settingLanguageTmp.text = LocalizationHelper.GetLocalText(LanguageKey.setting_language);
             _gameVersionTmp.text = string.Format(LocalizationHelper.GetLocalText(LanguageKey.setting_version), GameModule.Resource.ApplicableGameVersion);
         }

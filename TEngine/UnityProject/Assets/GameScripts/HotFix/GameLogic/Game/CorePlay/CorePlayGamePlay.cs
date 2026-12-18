@@ -151,11 +151,9 @@ namespace GameLogic.GamePlay.CorePlay
             {
                 var spec = tables.TbOrder.Get(archive.activeOrder);
                 var saved = archive.board;
-                var ids = tables.TbScrapElement.DataList.Where(e => e.EnabledForCorePlay)
-                    .Select(e => e.Id).Distinct().Take(spec.Types).ToArray();
                 Scrap = saved?.elements != null && saved.elements.Length > 0 && entry != "retry"
                     ? new ScrapRound(saved)
-                    : new ScrapRound(ids, spec.PieceCount, spec.Capacity, UnityEngine.Random.Range(0, int.MaxValue));
+                    : new ScrapRound(spec, tables, UnityEngine.Random.Range(0, int.MaxValue));
                 if (Scrap.SavedLayout?.containersRolled != true)
                 {
                     Scrap.RollContainers(spec,tables);

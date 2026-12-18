@@ -13,6 +13,11 @@ namespace GameLogic.GamePlay.CorePlay.View
         public readonly Sprite Sprite;
         public readonly float Side;
         public readonly Vector2[] Samples;
+        // 排布时会反复检测候选位置。缓存精灵轮廓的小网格，点击仍使用三角形精确判断。
+        private const int MaskSize = 16;
+        private readonly bool[] _supportMask = new bool[MaskSize * MaskSize];
+        private readonly Vector2 _maskScale;
+        private readonly Vector2 _min;
 
         public ScrapSpriteShape(Sprite sprite)
         {
@@ -33,9 +38,22 @@ namespace GameLogic.GamePlay.CorePlay.View
                 if (Contains(point)) samples.Add(point);
             }
             Samples = samples.ToArray();
+            _min = _bounds.min;
+            _maskScale = new Vector2(MaskSize / _bounds.size.x, MaskSize / _bounds.size.y);
+            for (int y = 0; y < MaskSize; y++)
+            for (int x = 0; x < MaskSize; x++)
+                _supportMask[y * MaskSize + x] = Contains(_min +
+                    new Vector2((x + .5f) / _maskScale.x, (y + .5f) / _maskScale.y));
         }
 
-        // 容器必须完全露出。把上层网格投影到容器局部空间，逐对检测三角形，
+        public bool SupportsPoint(Vector2 point)
+        {
+            int x = Mathf.FloorToInt((point.x - _min.x) * _maskScale.x);
+            int y = Mathf.FloorToInt((point.y - _min.y) * _maskScale.y);
+            return (uint)x < MaskSize && (uint)y < MaskSize && _supportMask[y * MaskSize + x];
+        }
+
+        // 判断容器是否完全露出以播放提示。把上层网格投影到容器局部空间，逐对检测三角形，
         // 避免稀疏采样漏掉边角相交。仅在布局或邻居位置变化时计算。
         private readonly Vector2[] _projected;
 

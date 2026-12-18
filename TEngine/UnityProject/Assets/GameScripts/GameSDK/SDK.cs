@@ -23,6 +23,13 @@ namespace GameSDK
             _session = NewSession();
         }
 
+        // 只在微信运行环境调用短震，编辑器及其他平台静默跳过。
+        public static void VibrateShort(string strength)
+        {
+            if (_sdk is WXSDK)
+                WeChatWASM.WX.VibrateShort(new WeChatWASM.VibrateShortOption { type = strength });
+        }
+
         public static void InitializeAndLogin()
         {
             if (_sdk != null) return;

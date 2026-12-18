@@ -13,8 +13,9 @@ namespace GameLogic.Data
         public int tipCount;
         public int resetCount;
         public int nextCount;
-        // 用已消耗数存档，旧存档缺少字段时自然表示满体力。
+        // 与自然上限的差额，负数表示奖励溢出。旧档没有时间戳时从首次登录开始计时。
         public int spentEnergy;
+        public long nextEnergyAt;
     }
 
     /// <summary>
@@ -51,7 +52,7 @@ namespace GameLogic.Data
                 gameSettingsData = new GameSettingsData();
 
             if (gamePropData == null)
-                gamePropData = new GamePropData { tipCount = 2, coinCount = 0, resetCount = 1, nextCount = 1 };
+                gamePropData = new GamePropData { tipCount = 2, resetCount = 1, nextCount = 1, nextEnergyAt = -1 };
 
             if (commonData == null)
             {

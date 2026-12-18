@@ -19,6 +19,7 @@ public sealed partial class ScrapElement : Luban.BeanBase
         Id = _buf.ReadInt();
         ResourceName = _buf.ReadString();
         EnabledForCorePlay = _buf.ReadBool();
+        SizePercent = _buf.ReadInt();
     }
 
     public static ScrapElement DeserializeScrapElement(ByteBuf _buf)
@@ -29,6 +30,7 @@ public sealed partial class ScrapElement : Luban.BeanBase
     public readonly int Id;
     public readonly string ResourceName;
     public readonly bool EnabledForCorePlay;
+    public readonly int SizePercent;
    
     public const int __ID__ = 657483016;
     public override int GetTypeId() => __ID__;
@@ -43,6 +45,7 @@ public sealed partial class ScrapElement : Luban.BeanBase
         + "id:" + Id + ","
         + "resourceName:" + ResourceName + ","
         + "enabledForCorePlay:" + EnabledForCorePlay + ","
+        + "sizePercent:" + SizePercent + ","
         + "}";
     }
 }

@@ -20,8 +20,9 @@ public sealed partial class Order : Luban.BeanBase
         Title = _buf.ReadString();
         Difficulty = _buf.ReadString();
         PieceCount = _buf.ReadInt();
-        Capacity = _buf.ReadInt();
         Types = _buf.ReadInt();
+        LargeGroups = _buf.ReadInt();
+        {int n0 = System.Math.Min(_buf.ReadSize(), _buf.Size);Layers = new System.Collections.Generic.List<string>(n0);for(var i0 = 0 ; i0 < n0 ; i0++) { string _e0;  _e0 = _buf.ReadString(); Layers.Add(_e0);}}
         Parcel = _buf.ReadInt();
         Safe = _buf.ReadInt();
         LargeSafe = _buf.ReadInt();
@@ -37,8 +38,9 @@ public sealed partial class Order : Luban.BeanBase
     public readonly string Title;
     public readonly string Difficulty;
     public readonly int PieceCount;
-    public readonly int Capacity;
     public readonly int Types;
+    public readonly int LargeGroups;
+    public readonly System.Collections.Generic.List<string> Layers;
     public readonly int Parcel;
     public readonly int Safe;
     public readonly int LargeSafe;
@@ -58,8 +60,9 @@ public sealed partial class Order : Luban.BeanBase
         + "title:" + Title + ","
         + "difficulty:" + Difficulty + ","
         + "pieceCount:" + PieceCount + ","
-        + "capacity:" + Capacity + ","
         + "types:" + Types + ","
+        + "largeGroups:" + LargeGroups + ","
+        + "layers:" + Luban.StringUtil.CollectionToString(Layers) + ","
         + "parcel:" + Parcel + ","
         + "safe:" + Safe + ","
         + "largeSafe:" + LargeSafe + ","

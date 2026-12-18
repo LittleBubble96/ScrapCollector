@@ -17,9 +17,11 @@ namespace GameLogic
             AudioAgent agent = GameModule.Audio.Play(AudioType.Music, audioPath , true , volume , true , false);
         }
 
-        public void PlayAudio(string audioPath, float volume = 1f)
+        public void PlayAudio(string audioPath, float volume = 1f, float pitch = 1f)
         {
-            GameModule.Audio.Play(AudioType.Sound, audioPath, false, volume, true, true);
+            var agent = GameModule.Audio.Play(AudioType.Sound, audioPath, false, volume, true, true);
+            // 音源会复用，普通按钮也要重置上一次连消留下的音高。
+            if (agent != null) agent.AudioResource().pitch = pitch;
         }
         
         public void SetMusicVolume(float volume)

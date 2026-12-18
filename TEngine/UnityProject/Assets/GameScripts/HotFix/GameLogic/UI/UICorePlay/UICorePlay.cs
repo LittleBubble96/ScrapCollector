@@ -84,6 +84,7 @@ namespace GameLogic
             {
                 flyer.gameObject.SetActive(false);
                 count.text = "×"+(flight.Count+1);
+                GameFeedback.Slot();
             });
             seq.Append(icon.rectTransform.DOPunchScale(Vector3.one*.22f,.22f,2));
             seq.AppendInterval(.38f);
@@ -96,16 +97,14 @@ namespace GameLogic
     /// CorePlay 的 Canvas UI 管理 —— 通过 IGamePlay 接口获取数据，不依赖具体实现
     /// </summary>
     [Window(UILayer.UI, location: "UICorePlay")]
-    public class UICorePlay : UIWindow
+    public class UICorePlay : ClayPage
     {
         private RTLTextMeshPro _levelNameText;
 
         private RTLTextMeshPro _energyText;
         private RectTransform _header;
         private RectTransform _footer;
-        private Transform _energyIcon;
-        private Transform _energyLoading;
-        private bool _addingEnergy;
+
         private Vector2 _panelSize;
         private const string Header = "Panel/m_HeaderRoot/";
         private const string Footer = "Panel/m_FooterRoot/";
@@ -160,9 +159,9 @@ namespace GameLogic
             _titleDesText = FindChildComponent<RTLTextMeshPro>(Header + "TitleRoot/m_RemainingText");
             _energyText = FindChildComponent<RTLTextMeshPro>(Header + "EnergyRoot/m_EnergyText");
             const string add = Header + "EnergyRoot/m_AddRoot";
-            _energyIcon = FindChildComponent<Transform>(add + "/m_AddIcon");
-            _energyLoading = FindChildComponent<Transform>(add + "/m_Loading");
-            CreateWidget<XYButton>(add).OnAddListener(() => AddEnergyAsync().Forget());
+            FindChildComponent<Transform>(add + "/m_AddIcon").gameObject.SetActive(true);
+            FindChildComponent<Transform>(add + "/m_Loading").gameObject.SetActive(false);
+            CreateWidget<XYButton>(add).OnAddListener(() => energyBar.Open());
             CreateWidget<XYButton>(Header + "m_SettingsRoot").OnAddListener(() => GameModule.UI.ShowUIAsync<UISetting>());
             CreateWidget<XYButton>(Header + "m_BackRoot").OnAddListener(() =>
             {
@@ -174,11 +173,14 @@ namespace GameLogic
             _propsRoot = FindChildComponent<Transform>(Footer + "m_PropsRoot").gameObject;
             _toastRoot = FindChildComponent<Transform>("Panel/m_ToastRoot");
             var traySkin = FindChildComponent<UnityEngine.UI.Image>(Header + "EnergyRoot/energy-bg").sprite;
+            energyBar = new EnergyBar((RectTransform)_energyText.transform.parent,
+                FindChildComponent<RectTransform>(Header + "EnergyRoot/energy-icon"), _titleDesText.font);
             _tray = new ContainerTray((RectTransform)_header.parent,_titleDesText.font,traySkin);
             _revivePopup = new ReviveSurface((RectTransform)_header.parent, _titleDesText.font,
                 payCoins => ReviveAsync(payCoins).Forget(), () =>
                 {
-                    if (!_reviving) GameManager.Instance.ReturnToOrders();
+                    if (_reviving) return;
+                    _revivePopup.Close(GameManager.Instance.ReturnToOrders);
                 });
             _toastRoot.SetAsLastSibling();
             _toastTmp = FindChildComponent<RTLTextMeshPro>("Panel/m_ToastRoot/UIToastEffect/bg/m_text");
@@ -252,17 +254,18 @@ namespace GameLogic
             var corePlay = GameManager.Instance.CurrentGamePlay as CorePlayGamePlay;
             _scrapRound = corePlay?.Scrap;
             _propsRoot.SetActive(true);
-            _revivePopup.Show(false);
+            _revivePopup.Reset();
             _lastObservedAnswerCount = corePlay?.FoundAnswerIndices.Count ?? 0;
             _submitButton.gameObject.SetActive(_scrapRound == null);
             _toastRoot.gameObject.SetActive(false);
 
             GameEvent.Send(EventDefine.Event_UITopUpdate, new UITopData(showCoin: false, showBack: false));
             GameEvent.Send(EventDefine.Event_UITopCoinUpdate, PropDefine.CoinCount);
-            AdSystem.EnterPage(AdIds.Tip, AdIds.Next);
+            EnterAds(AdIds.Tip, AdIds.Next);
             _tipsPropWidget.Refresh();
             _resetPropWidget.Refresh();
             _nextPropWidget.Refresh();
+            energyBar.Tick(true);
             RefreshEnergy();
             RefreshLayout();
             if (_scrapRound != null)
@@ -289,44 +292,9 @@ namespace GameLogic
             _toastRoot.localScale = Vector3.one * scale;
         }
 
-        private void RefreshEnergy()
+        internal override void RefreshEnergy()
         {
             _energyText.text = $"{PropDefine.Energy}/{PropDefine.MaxEnergy}";
-            bool loading = _addingEnergy || (PropDefine.Energy < PropDefine.MaxEnergy && AdSystem.IsLoading(AdIds.Tip));
-            _energyIcon.gameObject.SetActive(!loading);
-            _energyLoading.gameObject.SetActive(loading);
-        }
-
-        private async UniTask AddEnergyAsync()
-        {
-            if (_addingEnergy || AdSystem.IsBusy(AdIds.Tip)) return;
-            if (PropDefine.Energy >= PropDefine.MaxEnergy)
-            {
-                ShowResultTip(false, "体力已满");
-                return;
-            }
-            if (!AdSystem.IsAdAvailable(AdIds.Tip))
-            {
-                AdSystem.Preload(AdIds.Tip);
-                ShowResultTip(false, "广告加载中，稍后再试");
-                RefreshEnergy();
-                return;
-            }
-            int version = OpenVersion;
-            _addingEnergy = true;
-            RefreshEnergy();
-            try
-            {
-                bool earned = await AdSystem.ShowRewardedAdAsync(AdIds.Tip);
-                if (!IsOpen || OpenVersion != version) return;
-                if (earned && PropDefine.ChangeEnergy(1)) ShowResultTip(false, "体力 +1");
-                else ShowResultTip(false, "未获得体力");
-            }
-            finally
-            {
-                _addingEnergy = false;
-                if (IsOpen && !IsDestroyed) RefreshEnergy();
-            }
         }
 
         private void RefreshScrapHud()
@@ -351,11 +319,7 @@ namespace GameLogic
         {
             if (_layoutScreen.x != Screen.width || _layoutScreen.y != Screen.height ||
                 _panelSize != ((RectTransform)_header.parent).rect.size) RefreshLayout();
-            if (_energyLoading.gameObject.activeSelf)
-            {
-                if (!_addingEnergy && !AdSystem.IsLoading(AdIds.Tip)) RefreshEnergy();
-                else _energyLoading.Rotate(0, 0, -270f * Time.unscaledDeltaTime);
-            }
+            energyBar.Tick();
             if (_isShowingTip)
             {
                 _resultTipTimer -= Time.unscaledDeltaTime;
@@ -515,9 +479,12 @@ namespace GameLogic
 
         protected override void OnClose()
         {
-            _tray.Hide();
-            HideMotivation();
-            AdSystem.ExitPage(AdIds.Tip, AdIds.Next);
+            if (gameObject)
+            {
+                _revivePopup.Reset();
+                _tray.Hide();
+                HideMotivation();
+            }
             GameModule.UI.CloseUI<UIGuide>();
             base.OnClose();
         }

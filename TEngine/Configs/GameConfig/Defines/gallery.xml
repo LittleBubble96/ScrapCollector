@@ -19,8 +19,9 @@
         <var name="title" type="string" />
         <var name="difficulty" type="string" />
         <var name="pieceCount" type="int" />
-        <var name="capacity" type="int" />
         <var name="types" type="int" />
+        <var name="largeGroups" type="int" />
+        <var name="layers" type="list,string" />
         <var name="parcel" type="int" />
         <var name="safe" type="int" />
         <var name="largeSafe" type="int" />
@@ -50,6 +51,12 @@
         <var name="levelStep" type="int" />
         <var name="cost" type="int" />
         <var name="cycle" type="int" />
+        <var name="energyMax" type="int" />
+        <var name="energyInit" type="int" />
+        <var name="energyRecoverTime" type="int" />
+        <var name="energyAdReward" type="int" />
+        <var name="energyCoinCost" type="int" />
+        <var name="energyCoinReward" type="int" />
     </bean>
     <table name="TbRule" value="Rule" input="*@GalleryRule.json" group="c" mode="map" index="id" />
     <bean name="Milestone">

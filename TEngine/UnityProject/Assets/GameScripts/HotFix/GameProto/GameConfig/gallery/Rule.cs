@@ -29,6 +29,12 @@ public sealed partial class Rule : Luban.BeanBase
         LevelStep = _buf.ReadInt();
         Cost = _buf.ReadInt();
         Cycle = _buf.ReadInt();
+        EnergyMax = _buf.ReadInt();
+        EnergyInit = _buf.ReadInt();
+        EnergyRecoverTime = _buf.ReadInt();
+        EnergyAdReward = _buf.ReadInt();
+        EnergyCoinCost = _buf.ReadInt();
+        EnergyCoinReward = _buf.ReadInt();
     }
 
     public static Rule DeserializeRule(ByteBuf _buf)
@@ -49,6 +55,12 @@ public sealed partial class Rule : Luban.BeanBase
     public readonly int LevelStep;
     public readonly int Cost;
     public readonly int Cycle;
+    public readonly int EnergyMax;
+    public readonly int EnergyInit;
+    public readonly int EnergyRecoverTime;
+    public readonly int EnergyAdReward;
+    public readonly int EnergyCoinCost;
+    public readonly int EnergyCoinReward;
    
     public const int __ID__ = 2055376952;
     public override int GetTypeId() => __ID__;
@@ -73,6 +85,12 @@ public sealed partial class Rule : Luban.BeanBase
         + "levelStep:" + LevelStep + ","
         + "cost:" + Cost + ","
         + "cycle:" + Cycle + ","
+        + "energyMax:" + EnergyMax + ","
+        + "energyInit:" + EnergyInit + ","
+        + "energyRecoverTime:" + EnergyRecoverTime + ","
+        + "energyAdReward:" + EnergyAdReward + ","
+        + "energyCoinCost:" + EnergyCoinCost + ","
+        + "energyCoinReward:" + EnergyCoinReward + ","
         + "}";
     }
 }

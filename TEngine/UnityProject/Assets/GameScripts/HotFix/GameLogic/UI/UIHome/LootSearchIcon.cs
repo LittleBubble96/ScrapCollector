@@ -4,8 +4,11 @@ using UnityEngine.UI;
 namespace GameLogic
 {
     /// <summary>空心镜圈和圆角镜柄共用 UI 默认材质，无需额外贴图。</summary>
+    [RequireComponent(typeof(CanvasRenderer))]
     internal sealed class LootSearchIcon : MaskableGraphic
     {
+        public LootSearchIcon() => useLegacyMeshGeneration = false;
+
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             mesh.Clear();

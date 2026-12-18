@@ -16,6 +16,12 @@
     ],
     "levelStep": 15,
     "cost": 1,
-    "cycle": 30
+    "cycle": 30,
+    "energyMax": 5,
+    "energyInit": 5,
+    "energyRecoverTime": 1200,
+    "energyAdReward": 1,
+    "energyCoinCost": 100,
+    "energyCoinReward": 1
   }
 ]

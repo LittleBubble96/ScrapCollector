@@ -1,3 +1,4 @@
+using K = GameLogic.Localization.LanguageKey;
 using System;
 using System.Linq;
 using GameConfig.gallery;
@@ -14,15 +15,25 @@ namespace GameLogic
         float revealTime;
         float searchDuration;
         RectTransform searchLens;
+        Vector2 searchCenter;
         TMP_Text searchStatus;
         readonly float[] searchSeconds = { .4f, .7f, 1.2f, 2f, 3f };
         BoxReceipt opening;
         readonly RectTransform[] lootSlots = new RectTransform[5];
         RectTransform continueButton;
+        readonly PopupMotion dialogMotion = new PopupMotion();
+
+        public void CloseOverlays()
+        {
+            HideTips();
+            tipMotion.Reset();
+            dialogMotion.Reset();
+            opening = null;
+        }
 
         void HideModal()
         {
-            modal.gameObject.SetActive(false);
+            dialogMotion.Close();
             opening=null;
         }
 
@@ -42,20 +53,22 @@ namespace GameLogic
                 Bind(btn.rectTransform,HideModal);
             }
             Resize();
+            dialogMotion.Open(modal, p);
             return p;
         }
 
         void Detail(Collectible item)
         {
-            var p=Dialog("Detail","藏品详情",1110);
+            var p=Dialog("Detail",L(K.recycle_detail),1110);
+            p.Find("m_Title").GetComponent<TMPro.TMP_Text>().font=localeFont;
             int count=Bag.Count(item.Id), level=Bag.Level(item.Id,Rules);
             Pic(p,"Icon","col-"+item.Key,395,269,341,299);
-            Text(p,"Name",Quality[item.Quality]+"   "+item.Title,395,470,666,43,Inks[item.Quality]);
-            Text(p,"Price","单件估值  "+item.Price.ToString("N0"),395,538,570,34);
-            Text(p,"Level",level==0?"未点亮":level==3?"已满级":"等级 "+level,182,630,214,35);
+            Local(p,"Name",L(filters[item.Quality+1])+"   "+ItemTitle(item),395,470,666,43,Inks[item.Quality]);
+            Local(p,"Price",Format(K.recycle_price,item.Price.ToString("N0")),395,538,570,34);
+            Local(p,"Level",level==0?L(K.recycle_missing):level==3?L(K.recycle_full):Format(K.recycle_level,level),182,630,214,35);
             Stars(p,387,630,level);
             int target=Rules.Thresholds[Math.Min(level,2)];
-            Text(p,"Count",count+" / "+target+" 件",609,630,201,35);
+            Local(p,"Count",Format(K.recycle_units,count+" / "+target),609,630,201,35);
             Progress(p,90,694,610,count/(float)target);
             for(int i=0;i<3;i++)
             {
@@ -65,19 +78,26 @@ namespace GameLogic
                 var r=Node(p,"Stage"+i+"Root",x,836,item.W,item.H);
                 r.localScale=Vector3.one*s;
                 Arrange(r,item,i+1);
-                Text(p,"Cost"+i,Rules.Thresholds[i]+" 件",x,921,165,28);
+                Local(p,"Cost"+i,Format(K.recycle_units,Rules.Thresholds[i]),x,921,165,28);
             }
-            Text(p,"Source",item.Exclusive?"保险箱专属":"快递箱、保险箱可得",395,1026,620,34);
+            Local(p,"Source",L(item.Exclusive?K.recycle_exclusive:K.recycle_source),395,1026,620,34);
         }
 
         void OpenOrders()
         {
             if(Bag.HasRewards){ShowPending();return;}
-            if(Bag.activeOrder>0){StartOrder?.Invoke(Bag.activeOrder);return;}
+            if(Bag.activeOrder>0){ResumeGame?.Invoke();return;}
             ShowOrders();
         }
 
         public void ShowOrders()
+        {
+            if(Bag.HasRewards){ShowPending();return;}
+            if(Bag.activeOrder>0) selected=Bag.activeOrder;
+            DrawOrders();
+        }
+
+        void DrawOrders()
         {
             var p=Dialog("Orders","选择订单",1180);
             int row=0;
@@ -97,24 +117,25 @@ namespace GameLogic
                 Chance(1,order.Parcel,208);
                 Chance(2,order.Safe,364);
                 Chance(3,order.LargeSafe,518);
-                Bind(r,()=>{selected=id;ShowOrders();});
+                Bind(r,()=>{selected=id;DrawOrders();});
             }
-            bool resume = selected == Bag.activeOrder;
-            Btn(p,"Accept",resume ? "继续本单" : "接取订单   -"+Rules.Cost+" 体力",395,1043,568,125,()=>
+            Btn(p,"Accept","接取订单   -"+Rules.Cost+" 体力",395,1043,568,125,()=>
             {
-                if(!resume && data.gamePropData.spentEnergy+Rules.Cost>PropDefine.MaxEnergy)
+                EnergySystem.Sync();
+                if(PropDefine.Energy < Rules.Cost)
                 {
-                    HideModal();
-                    Toast("体力不足，点击闪电旁的加号补充");
+                    // 保留选单及其高亮。关闭体力窗后仍需玩家自行确认。
+                    Energy?.Invoke();
                     return;
                 }
-                StartOrder?.Invoke(selected);
+                int order = selected;
+                dialogMotion.Close(() => StartOrder?.Invoke(order));
             });
         }
 
         public void ShowPending()
         {
-            HideModal();
+            CloseOverlays();
             if(Bag.HasReceipt)
             {
                 Switch(2);
@@ -142,6 +163,7 @@ namespace GameLogic
                 Btn(p,"Confirm",n>0?"已入仓库，返回主页":"返回主页",395,706,490,117,()=>
                 {
                     Bag.pendingSummary=false;
+                    if (Bag.bonusCoins > 0) GameFeedback.Coins();
                     Bag.lastBoxCount=0;
                     Save?.Invoke();
                     HideModal();
@@ -153,7 +175,6 @@ namespace GameLogic
 
         void ReturnToWarehouse(int type)
         {
-            HideModal();
             Switch(2);
             DrawWarehouse(type);
         }
@@ -207,18 +228,30 @@ namespace GameLogic
                 if(opening==null)return;
                 if(revealed<count)
                 {
-                    while(revealed<count)Reveal();
+                    // 跳过只反馈本次未揭晓的最高品质，不逐件重启搜寻。
+                    int highest = 0;
+                    while (revealed < count) highest = Math.Max(highest, RevealItem(true));
+                    GameFeedback.Reveal(highest);
                     pop = 0;
                     lootSlots[count-1].localScale=Vector3.one;
                     return;
                 }
                 var completed=opening;
+                if (completed.converted != null && completed.converted.Any(value => value > 0))
+                    GameFeedback.Coins();
                 opening=null;
                 Bag.receipt=null;
                 Save?.Invoke();
                 RefreshHome();
-                ShowHighlights(completed);
+                dialogMotion.Close(() => ShowHighlights(completed));
             });
+            // 与格子共用网格顶部锚点，搜寻过程中只移动镜头，不跟随格子隐藏或缩放。
+            searchLens = Node(grid, "SearchRoot", 0, 0, 72, 72);
+            searchLens.SetAsLastSibling();
+            Component<LootSearchIcon>(searchLens).raycastTarget = false;
+            var outline = Component<UnityEngine.UI.Outline>(searchLens);
+            outline.effectColor = new Color32(72, 43, 26, 235);
+            outline.effectDistance = new Vector2(2, -2);
             BeginSearch();
         }
 
@@ -240,6 +273,7 @@ namespace GameLogic
                 int before=receipt.previous[Array.IndexOf(receipt.ids,item.Id)];
                 int old=Rules.Thresholds.Count(n=>n<=before);
                 bool upgrade=old>0 && old<level;
+                if (upgrade) GameFeedback.Upgrade();
                 var p=Dialog("Highlight",upgrade?"藏品升级":"获得"+Quality[item.Quality]+"藏品",938,false);
                 Text(p,"Name",item.Title,395,181,655,53,Inks[item.Quality]);
                 if(upgrade)
@@ -265,8 +299,11 @@ namespace GameLogic
                 Text(p,"Status",upgrade?"木架已更新":"收藏估值  "+item.Price.ToString("N0"),395,672,592,37);
                 Btn(p,"Collect",index+1<ids.Length?"下一个":"收下藏品",395,808,433,119,()=>
                 {
-                    if(index+1<ids.Length)Show(index+1);
-                    else ReturnToWarehouse(receipt.type);
+                    dialogMotion.Close(() =>
+                    {
+                        if(index+1<ids.Length) Show(index+1);
+                        else ReturnToWarehouse(receipt.type);
+                    });
                 });
             }
             Show(0);
@@ -313,24 +350,18 @@ namespace GameLogic
             var slot = lootSlots[revealed];
             slot.Find("m_Unknown").gameObject.SetActive(false);
             slot.Find("m_Frame").GetComponent<UnityEngine.UI.Image>().color = ColorOf("696563");
-            searchStatus.text = $"揭晓中  {revealed + 1}/{opening.ids.Length}";
+            searchStatus.text = $"正在搜寻  {revealed + 1}/{opening.ids.Length}";
             searchDuration = searchSeconds[tables.TbCollectible.Get(opening.ids[revealed]).Quality];
             revealTime = searchDuration;
-            if (searchLens == null)
-            {
-                searchLens = Node(slot, "SearchRoot", 0, 0, 72, 72);
-                Component<LootSearchIcon>(searchLens).raycastTarget = false;
-            }
-            searchLens.SetParent(slot, false);
-            searchLens.anchorMin = searchLens.anchorMax = Vector2.one * .5f;
-            searchLens.anchoredPosition = Vector2.right * 15f;
-            searchLens.gameObject.SetActive(true);
+            nextRustle = .16f;
+            searchCenter = slot.anchoredPosition;
+            searchLens.anchoredPosition = searchCenter + Vector2.right * 15f;
         }
 
-        float pop;
+        float pop, nextRustle;
         void TickReveal()
         {
-            if (opening == null) return;
+            if (opening == null || dialogMotion.Entering) return;
             if (pop > 0)
             {
                 pop = Mathf.Max(0, pop - Time.unscaledDeltaTime);
@@ -340,26 +371,41 @@ namespace GameLogic
             revealTime -= Time.unscaledDeltaTime;
             // 只移动中心点，镜柄始终朝右下方。
             float angle = (searchDuration - revealTime) * 2f * Mathf.PI / .85f;
-            searchLens.anchoredPosition = new Vector2(Mathf.Cos(angle), -Mathf.Sin(angle)) * 15f;
-            if (revealTime <= 0) Reveal();
+            searchLens.anchoredPosition = searchCenter + new Vector2(Mathf.Cos(angle), -Mathf.Sin(angle)) * 15f;
+            if (revealTime <= 0)
+            {
+                int quality = RevealItem(false);
+                GameFeedback.Reveal(quality);
+                return;
+            }
+            // 跟随放大镜计时，无循环音源；最后留一点安静时间给揭晓声。
+            if (searchDuration - revealTime >= nextRustle && revealTime > .15f)
+            {
+                GameFeedback.Search();
+                nextRustle += .48f;
+            }
         }
 
-        void Reveal()
+        int RevealItem(bool skip)
         {
             if (revealed > 0) lootSlots[revealed - 1].localScale = Vector3.one;
             var item = tables.TbCollectible.Get(opening.ids[revealed]);
             var slot = lootSlots[revealed++];
-            searchLens.gameObject.SetActive(false);
             Vector2 size = slot.sizeDelta;
             slot.Find("m_Frame").GetComponent<UnityEngine.UI.Image>().color = ColorOf(Tints[item.Quality]);
             Pic(slot, "Icon", "col-" + item.Key, size.x / 2, size.y / 2, size.x * .82f, size.y * .82f);
             pop = .22f;
-            if (revealed < opening.ids.Length) BeginSearch();
+            if (revealed < opening.ids.Length)
+            {
+                if (!skip) BeginSearch();
+            }
             else
             {
+                searchLens.gameObject.SetActive(false);
                 searchStatus.text = $"获得 {revealed} 件藏品";
                 Text(continueButton, "Label", "收下藏品", 216, 53, 390, 44);
             }
+            return item.Quality;
         }
     }
 }

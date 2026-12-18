@@ -3,6 +3,7 @@
         <var name="id" type="int" />
         <var name="resourceName" type="string" />
         <var name="enabledForCorePlay" type="bool" />
+        <var name="sizePercent" type="int" />
     </bean>
     <bean name="ScrapLevel">
         <var name="id" type="int" />

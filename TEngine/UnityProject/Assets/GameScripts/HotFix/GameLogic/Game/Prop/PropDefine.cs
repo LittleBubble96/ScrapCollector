@@ -5,6 +5,69 @@ using TEngine;
 
 namespace GameLogic
 {
+    internal static class EnergySystem
+    {
+        internal static GameConfig.gallery.Rule Rules => ConfigSystem.Instance.Tables.TbRule.Get(1);
+        internal static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        internal static GamePropData Wallet => GameManager.Instance.CacheManager.CacheData.gamePropData;
+
+        // 按截止时间批量补发，余下的秒数继续计入下一点。满体力不积攒时间。
+        internal static bool Recover(GamePropData wallet, long now, int max, int initial, int interval)
+        {
+            long before = wallet.nextEnergyAt;
+            if (before == -1) wallet.spentEnergy = max - initial;
+            if (wallet.spentEnergy <= 0) wallet.nextEnergyAt = 0;
+            else if (before <= 0) wallet.nextEnergyAt = now + interval;
+            else if (now >= before)
+            {
+                int points = (int)Math.Min(wallet.spentEnergy, 1 + (now - before) / interval);
+                wallet.spentEnergy -= points;
+                wallet.nextEnergyAt = wallet.spentEnergy == 0 ? 0 : before + (long)points * interval;
+            }
+            return before != wallet.nextEnergyAt;
+        }
+
+        internal static void Sync()
+        {
+            var r = Rules;
+            if (Recover(Wallet, Now, r.EnergyMax, r.EnergyInit, r.EnergyRecoverTime)) Publish();
+        }
+
+        internal static void Publish()
+        {
+            GameManager.Instance.CacheManager.Save();
+            GameEvent.Send(EventDefine.Event_EnergyChanged);
+        }
+
+        // 两项同时写入，避免单独扣金币后中断导致体力未到账。
+        internal static bool TryBuy()
+        {
+            var rule = Rules;
+            int cost = rule.EnergyCoinCost;
+            int before = Wallet.coinCount;
+            if (cost <= 0 || before < cost || rule.EnergyCoinReward <= 0) return false;
+            if (!Change(rule.EnergyCoinReward, publish: false)) return false;
+            Wallet.coinCount -= cost;
+            Publish();
+            BiMgr.ResourceChanged("coin", before, Wallet.coinCount, "buy_energy");
+            GameEvent.Send(EventDefine.Event_PropCountChanged, PropType.Coin, Wallet.coinCount);
+            return true;
+        }
+
+        internal static bool Change(int delta, bool publish = true)
+        {
+            Sync();
+            var data = Wallet;
+            long balance = (long)Rules.EnergyMax - data.spentEnergy + delta;
+            if (balance < 0 || balance > int.MaxValue) return false;
+            data.spentEnergy = Rules.EnergyMax - (int)balance;
+            if (data.spentEnergy <= 0) data.nextEnergyAt = 0;
+            else if (data.nextEnergyAt == 0) data.nextEnergyAt = Now + Rules.EnergyRecoverTime;
+            if (publish) Publish();
+            return true;
+        }
+    }
+
     public enum PropType
     {
         None,
@@ -19,18 +82,9 @@ namespace GameLogic
     /// </summary>
     public static class PropDefine
     {
-        public const int MaxEnergy = 5;
-        public static int Energy => MaxEnergy - Math.Max(0, Math.Min(MaxEnergy, Data?.spentEnergy ?? 0));
-
-        public static bool ChangeEnergy(int delta)
-        {
-            var data = Data;
-            int next = Energy + delta;
-            if (data == null || next < 0 || next > MaxEnergy) return false;
-            data.spentEnergy = MaxEnergy - next;
-            Save();
-            return true;
-        }
+        public static int MaxEnergy => EnergySystem.Rules.EnergyMax;
+        public static int Energy => MaxEnergy - EnergySystem.Wallet.spentEnergy;
+        public static bool ChangeEnergy(int delta) => EnergySystem.Change(delta);
 
         /// <summary>获取道具数据（懒加载）</summary>
         private static GamePropData Data

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-
 namespace GameLogic.GamePlay.CorePlay
 {
     public enum ScrapTool { Remove, Collect, Shuffle }
@@ -22,6 +21,7 @@ namespace GameLogic.GamePlay.CorePlay
         {
             public readonly int ElementId;
             public readonly int Layer;
+            public int CurrentLayer { get; internal set; }
             public readonly int BoxId;
             public bool IsBox => BoxId != 0;
             public bool Collected { get; internal set; }
@@ -30,6 +30,7 @@ namespace GameLogic.GamePlay.CorePlay
             {
                 ElementId = elementId;
                 Layer = layer;
+                CurrentLayer = layer;
                 BoxId = boxId;
             }
         }
@@ -49,6 +50,100 @@ namespace GameLogic.GamePlay.CorePlay
         public int BoxesLeft => _containers.Count - _picked.Count;
         public int Cleared => OrdinaryCount - Remaining - _slots.Count;
         public ScrapRoundState State { get; private set; }
+
+        // 每列对应一种随机抽取的物品，最后几列留给大件。按列跨层合计为三的倍数。
+        internal ScrapRound(GameConfig.gallery.Order order, GameConfig.Tables tables, int seed)
+        {
+            _random = new Random(seed);
+            Remaining = order.PieceCount;
+            _pieces = new List<Piece>(Remaining);
+            var small = new List<int>();
+            var large = new List<int>();
+            foreach (var item in tables.TbScrapElement.DataList)
+            {
+                if (!item.EnabledForCorePlay) continue;
+                (item.SizePercent > 100 ? large : small).Add(item.Id);
+            }
+            Shuffle(small, 0, small.Count, _random);
+            Shuffle(large, 0, large.Count, _random);
+            var kinds = small.GetRange(0, order.Types - order.LargeGroups);
+            kinds.AddRange(large.GetRange(0, order.LargeGroups));
+            var ids = new List<int>();
+            for (int layer = 0; layer < order.Layers.Count; layer++)
+            {
+                ids.Clear();
+                var counts = order.Layers[layer].Split(',');
+                for (int col = 0; col < counts.Length; col++)
+                {
+                    int copies = int.Parse(counts[col]);
+                    for (int n = 0; n < copies; n++) ids.Add(kinds[col]);
+                }
+                Shuffle(ids, 0, ids.Count, _random);
+                foreach (int id in ids) _pieces.Add(new Piece(id, layer));
+            }
+        }
+
+        // 先试走实际能点到的路径。只在即将卡槽时调整局部绘制顺序，
+        // 避免把桶底的整组物件直接提到开局表面。原始深度跟随物件保存。
+        internal List<int> PlanOpening(Func<List<int>, int, bool> reachable)
+        {
+            var live = new List<int>(OrdinaryCount);
+            for (int i = 0; i < OrdinaryCount; i++) live.Add(i);
+            var tray = new List<int>(SlotCount);
+            var order = new List<int>(OrdinaryCount);
+            int verified = 0;
+
+            while (live.Count > 0)
+            {
+                int pick = -1;
+                int depth = _pieces[live[0]].Layer;
+                // 留两个空位给尚未配对的物件。只剩一个空位时必须直接三消。
+                int needed = tray.Count == SlotCount - 1 ? 2 : 1;
+                for (int j = 0; j < live.Count && tray.Count > 0; j++)
+                {
+                    if (_pieces[live[j]].Layer > depth + 1 && tray.Count < SlotCount - 2) break;
+                    int candidate = _pieces[live[j]].ElementId;
+                    int first = tray.IndexOf(candidate);
+                    if (first < 0 || (needed == 2 && first == tray.LastIndexOf(candidate))) continue;
+                    if (j > 0 && !reachable(live, j)) continue;
+                    pick = j;
+                    break;
+                }
+
+                if (pick < 0 && tray.Count >= SlotCount - 2)
+                {
+                    // 已验证的这一段保留原来的前后关系，补齐件紧随其后。
+                    // 前段清空后，它就是最上方的可点物件。
+                    order.Sort(verified, order.Count - verified, Comparer<int>.Default);
+                    pick = live.FindIndex(index =>
+                    {
+                        int key = _pieces[index].ElementId;
+                        return tray.Contains(key) && (needed == 1 || tray.IndexOf(key) != tray.LastIndexOf(key));
+                    });
+                    verified = order.Count + 1;
+                }
+                if (pick < 0) pick = 0;
+                int index = live[pick];
+                live.RemoveAt(pick);
+                order.Add(index);
+                int id = _pieces[index].ElementId;
+                if (tray.IndexOf(id) == tray.LastIndexOf(id)) tray.Add(id);
+                else
+                {
+                    tray.Remove(id);
+                    tray.Remove(id);
+                }
+            }
+            if (verified == 0) return null;
+            order.Sort(verified, order.Count - verified, Comparer<int>.Default);
+            return order;
+        }
+
+        internal void ApplyOpeningOrder(List<int> order)
+        {
+            var original = _pieces.ToArray();
+            for (int i = 0; i < order.Count; i++) _pieces[i] = original[order[i]];
+        }
 
         public ScrapRound(IReadOnlyList<int> elementIds, int pieceCount, int layerCapacity, int seed)
         {
@@ -122,10 +217,10 @@ namespace GameLogic.GamePlay.CorePlay
             return count;
         }
 
-        internal bool TryPickBox(int index, bool exposed)
+        internal bool TryPickBox(int index)
         {
             var piece = _pieces[index];
-            if (!exposed || !piece.IsBox || piece.Collected || InFlight || State != ScrapRoundState.Playing)
+            if (!piece.IsBox || piece.Collected || InFlight || State != ScrapRoundState.Playing)
                 return false;
             piece.Collected = true;
             _picked.Add(piece.BoxId);
@@ -152,6 +247,8 @@ namespace GameLogic.GamePlay.CorePlay
             {
                 int type = i < ordinary ? 0 : _containers[i-ordinary];
                 _pieces.Add(new Piece(saved.elements[i], saved.layers[i],type) { Collected = saved.collected[i] });
+                if (saved.currentLayers?.Length == saved.elements.Length)
+                    _pieces[i].CurrentLayer = saved.currentLayers[i];
                 if (type == 0 && !saved.collected[i]) Remaining++;
                 if (type != 0 && saved.collected[i]) _picked.Add(type);
             }
@@ -164,12 +261,14 @@ namespace GameLogic.GamePlay.CorePlay
         {
             int n = _pieces.Count;
             var s = new GameLogic.Data.OrderSnapshot { elements = new int[n], layers = new int[n],
+                currentLayers = new int[n],
                 containersRolled = true, containerTypes = _containers.ToArray(),
                 collected = new bool[n], poses = poses, slots = _slots.ToArray() };
             for (int i = 0; i < n; i++)
             {
                 s.elements[i] = _pieces[i].ElementId;
                 s.layers[i] = _pieces[i].Layer;
+                s.currentLayers[i] = _pieces[i].CurrentLayer;
                 s.collected[i] = _pieces[i].Collected;
             }
             return s;
@@ -257,41 +356,63 @@ namespace GameLogic.GamePlay.CorePlay
             return returned;
         }
 
-        // 优先已有两件的组，同优先级取最左侧。直接消除，满槽时也不需要第八格。
-        public List<int> CompleteGroup()
+        // 槽内物件先加入各自的组。只对桶内候选计算一次可见性，容器不参与。
+        public List<int> CompleteGroup(Func<int, int> visibilityRank = null)
         {
             if (!CanUse(ScrapTool.Collect)) return null;
-            int start = 0;
-            for (int i = 1; i < _slots.Count; i++)
+            var groups = new Dictionary<int, List<int>>();
+            void Add(int index)
             {
-                if (_pieces[_slots[i]].ElementId != _pieces[_slots[i - 1]].ElementId) continue;
-                start = i - 1;
-                break;
+                int id = _pieces[index].ElementId;
+                if (!groups.TryGetValue(id, out var list))
+                    groups[id] = list = new List<int>(MatchCount);
+                if (list.Count < MatchCount) list.Add(index);
             }
-            // 空槽时每种剩余物件都能凑成整组。随机抽一件，再从乱序列表取两件同类。
-            List<int> candidates = null;
-            if (_slots.Count == 0)
+            foreach (int index in _slots) Add(index);
+
+            var candidates = new List<(int visibility, int layer, int index)>();
+            var ranks = new int[OrdinaryCount];
+            for (int i = 0; i < OrdinaryCount; i++)
             {
-                candidates = new List<int>(Remaining);
-                for (int i = 0; i < OrdinaryCount; i++)
-                    if (!_pieces[i].Collected) candidates.Add(i);
-                Shuffle(candidates, 0, candidates.Count, _random);
+                var piece = _pieces[i];
+                if (piece.Collected || (_slots.Count > 0 && !groups.ContainsKey(piece.ElementId))) continue;
+                ranks[i] = visibilityRank?.Invoke(i) ?? 0;
+                candidates.Add((ranks[i], piece.CurrentLayer, i));
             }
-            int id = _pieces[candidates == null ? _slots[start] : candidates[0]].ElementId;
-            var group = new List<int>(MatchCount);
-            for (int i = start; i < _slots.Count && _pieces[_slots[i]].ElementId == id; i++)
-                group.Add(_slots[i]);
-            int inSlots = group.Count;
-            int count = candidates?.Count ?? OrdinaryCount;
-            for (int i = 0; i < count && group.Count < MatchCount; i++)
+            candidates.Sort();
+            foreach (var candidate in candidates) Add(candidate.index);
+
+            // 按整组比较：需补件数、完全被盖住的件数、部分被盖住的件数、总深度、最深层。
+            List<int> group = null;
+            (int needed, int hidden, int partial, int depth, int deepest) best = default;
+            int ties = 0;
+            foreach (var list in groups.Values)
             {
-                int index = candidates == null ? i : candidates[i];
-                if (!_pieces[index].Collected && _pieces[index].ElementId == id) group.Add(index);
+                if (list.Count != MatchCount) continue;
+                int needed = 0, hidden = 0, partial = 0, depth = 0, deepest = 0;
+                foreach (int index in list)
+                {
+                    var piece = _pieces[index];
+                    if (piece.Collected) continue;
+                    needed++;
+                    if (ranks[index] == 2) hidden++;
+                    if (ranks[index] == 1) partial++;
+                    depth += piece.CurrentLayer;
+                    deepest = Math.Max(deepest, piece.CurrentLayer);
+                }
+                var score = (needed, hidden, partial, depth, deepest);
+                int comparison = group == null ? -1 : score.CompareTo(best);
+                if (comparison > 0) continue;
+                if (comparison < 0) ties = 0;
+                if (_random.Next(++ties) != 0) continue;
+                best = score;
+                group = list;
             }
-            if (group.Count != MatchCount) return null;
-            _slots.RemoveRange(start, inSlots);
+            if (group == null) return null;
+            int inSlots = MatchCount - best.needed;
+            if (inSlots > 0) _slots.RemoveRange(_slots.IndexOf(group[0]), inSlots);
             for (int i = inSlots; i < group.Count; i++) _pieces[group[i]].Collected = true;
-            Remaining -= MatchCount - inSlots;
+            Remaining -= best.needed;
             UpdateState();
             return group;
         }

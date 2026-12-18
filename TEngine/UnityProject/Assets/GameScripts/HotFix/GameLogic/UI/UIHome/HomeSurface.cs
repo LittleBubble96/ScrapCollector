@@ -1,6 +1,8 @@
 using System;
+using K = GameLogic.Localization.LanguageKey;
 using System.Collections.Generic;
 using System.Linq;
+using DG.Tweening;
 using GameConfig;
 using GameConfig.gallery;
 using GameLogic.Data;
@@ -12,6 +14,86 @@ using Object = UnityEngine.Object;
 
 namespace GameLogic
 {
+    // 动态面板没有设置页的固定动画路径，沿用其缩放关键帧和时长。
+    internal sealed class PopupMotion
+    {
+        RectTransform root, card;
+        CanvasGroup group;
+        Sequence motion;
+        Vector2 origin, end;
+        bool tip, closing;
+        float scale = 1f;
+
+        public bool Visible => root && !closing;
+        public bool Entering => Visible && motion != null;
+
+        public void Resize(float value)
+        {
+            if (value <= 0 || Mathf.Approximately(scale, value)) return;
+            if (card) card.localScale *= value / scale;
+            scale = value;
+        }
+
+        public void Open(RectTransform overlay, RectTransform content, Vector2? source = null)
+        {
+            if (Visible && card == content) return;
+            if (root && root != overlay) Reset();
+            motion?.Kill();
+            root = overlay;
+            card = content;
+            tip = source.HasValue;
+            closing = false;
+            root.gameObject.SetActive(true);
+            if (!root.TryGetComponent(out group)) group = root.gameObject.AddComponent<CanvasGroup>();
+            group.interactable = false;
+            group.alpha = 0;
+            end = card.anchoredPosition;
+            origin = source ?? end;
+            card.anchoredPosition = origin;
+            card.localScale = Vector3.one * (tip ? .72f : .5f) * scale;
+            float duration = tip ? .15f : .22f;
+            motion = DOTween.Sequence().SetUpdate(true).SetLink(root.gameObject);
+            motion.Append(group.DOFade(1, duration * .7f));
+            motion.Insert(0, card.DOScale(scale * (tip ? 1.025f : 1.05f), duration * .7f).SetEase(Ease.OutQuad));
+            if (tip) motion.Insert(0, card.DOAnchorPos(end, duration * .7f).SetEase(Ease.OutQuad));
+            motion.Append(card.DOScale(scale, duration * .3f).SetEase(Ease.InOutSine));
+            motion.OnComplete(() =>
+            {
+                motion = null;
+                card.localScale = Vector3.one * scale;
+                group.interactable = true;
+            });
+        }
+
+        public void Close(Action done = null)
+        {
+            if (!Visible) return;
+            closing = true;
+            motion?.Kill();
+            group.interactable = false;
+            float duration = tip ? .1f : .17f;
+            motion = DOTween.Sequence().SetUpdate(true).SetLink(root.gameObject);
+            motion.Append(group.DOFade(0, duration));
+            motion.Join(card.DOScale(scale * (tip ? .72f : .5f), duration).SetEase(Ease.InQuad));
+            if (tip) motion.Join(card.DOAnchorPos(origin, duration).SetEase(Ease.InQuad));
+            motion.OnComplete(() =>
+            {
+                motion = null;
+                Reset();
+                done?.Invoke();
+            });
+        }
+
+        public void Reset()
+        {
+            motion?.Kill();
+            motion = null;
+            if (root) root.gameObject.SetActive(false);
+            root = card = null;
+            closing = false;
+        }
+    }
+
     // 主页、开箱和局内复活共用同一套坐标、九宫格和文字样式。
     internal abstract class ClaySurface
     {
@@ -127,7 +209,11 @@ namespace GameLogic
         {
             var r=Pic(p,name+"Root","collection-action",x,y,w,h,true).rectTransform;
             Text(r,"Label",title,w/2,h*.44f,w-30,Mathf.Min(50,h*.4f));
-            Bind(r,action);
+            Bind(r, () =>
+            {
+                if (name != "Continue") AudioSystem.Instance.PlayAudio(AudioDefine.btnClick_SFX, .38f);
+                action();
+            });
             return r;
         }
 
@@ -140,6 +226,7 @@ namespace GameLogic
 
     internal sealed class ReviveSurface : ClaySurface
     {
+        readonly PopupMotion popup = new PopupMotion();
         readonly RectTransform overlay;
         readonly RectTransform card;
 
@@ -171,7 +258,7 @@ namespace GameLogic
             var change = Pic(card,"Orders","clay-secondary",395,648,380,95,true);
             Text(change.rectTransform,"Label","重新选择订单",190,45,350,39);
             Bind(change.rectTransform,orders);
-            Show(false);
+            overlay.gameObject.SetActive(false);
         }
 
         void Choice(string name,string skin,string icon,string label,float x,Action action)
@@ -184,21 +271,28 @@ namespace GameLogic
 
         public void Resize(Vector2 size)
         {
-            card.localScale = Vector3.one * Mathf.Min(size.x / 900f, size.y / 930f);
+            popup.Resize(Mathf.Min(size.x / 900f, size.y / 930f));
         }
 
-        public void Show(bool visible) => overlay.gameObject.SetActive(visible);
+        public void Show(bool visible)
+        {
+            if (visible) popup.Open(overlay, card);
+            else popup.Close();
+        }
+        public void Close(Action done) => popup.Close(done);
+        public void Reset() => popup.Reset();
     }
 
     // 坐标基准 900 x 1600，中心定位，Y 向下。静态控件在预制体内，列表与陈列按存档复用。
     internal sealed partial class HomeSurface : ClaySurface
     {
-        readonly RectTransform root, panel, home, album, modal, nav, decor, header, play;
+        readonly RectTransform root, panel, home, album, modal, nav, decor, header, play, reselect;
         readonly Tables tables;
         readonly GameCacheData data;
         CollectionData Bag => data.collection;
         Rule Rules => tables.TbRule.Get(1);
         public Action<int> StartOrder;
+        public Action ResumeGame;
         public Action Save, Settings, Energy;
         readonly System.Random random = new System.Random();
         static readonly string[] Quality = { "绿色", "蓝色", "紫色", "金色", "红色" };
@@ -229,9 +323,12 @@ namespace GameLogic
             yard.texture=art["home-yard"].texture;
             yard.raycastTarget=false;
             decor=Node(home,"DisplayRoot",450,747,900,1600);
-            header=Node(home,"HeaderRoot",450,75,900,150);
+            header=Node(panel,"HeaderRoot",450,75,900,150);
             Bind(Pic(header,"Settings","clay-settings",63,76,86,86).rectTransform,()=>Settings?.Invoke());
             play=Btn(home,"Order","接取订单",450,1298,512,134,OpenOrders);
+            reselect=Pic(home,"ReselectRoot","clay-stat",665,1298,350,108,true).rectTransform;
+            Text(reselect,"Label","重新选择订单",175,52,310,40);
+            Bind(reselect,ShowOrders);
             album=Node(panel,"AlbumRoot",450,800,900,1600);
             nav=Node(panel,"NavRoot",450,1480,900,240);
             modal=Node(panel,"PopupRoot",450,800,900,1600);
@@ -243,6 +340,8 @@ namespace GameLogic
             warehouse.gameObject.SetActive(false);
             warehouseTips = (RectTransform)panel.Find("UIWarehouseTips");
             collectibleTips = (RectTransform)panel.Find("UICollectibleTips");
+            warehouseTips.gameObject.SetActive(false);
+            collectibleTips.gameObject.SetActive(false);
             boxName = warehouseTips.Find("m_Name").GetComponent<TMP_Text>();
             boxDescription = warehouseTips.Find("m_Description").GetComponent<TMP_Text>();
             itemName = collectibleTips.Find("m_Name").GetComponent<TMP_Text>();
@@ -252,6 +351,7 @@ namespace GameLogic
             Bind(Node(warehouse,"Dismiss",450,788,900,1256),HideTips);
             Bind(album,HideTips);
             BuildTabs();
+            BuildPages(library);
             RefreshHome();
             DrawAlbum();
             album.gameObject.SetActive(false);
@@ -275,7 +375,8 @@ namespace GameLogic
             float extra=(viewportHeight-1600)*.5f;
             header.anchoredPosition=Vector2.up*(extra-75);
             nav.anchoredPosition=new Vector2(0,-1480-extra);
-            play.anchoredPosition=new Vector2(0,-1298-extra);
+            play.anchoredPosition=new Vector2(play.anchoredPosition.x,-1298-extra);
+            reselect.anchoredPosition=new Vector2(215,-1298-extra);
             float totalH=lastSize.y/scale, totalW=lastSize.x/scale;
             var yard=(RectTransform)home.Find("m_Yard");
             float zoom=Mathf.Min(1.025f,1+extra/2600);
@@ -299,8 +400,7 @@ namespace GameLogic
             sky.SetAsFirstSibling();ground.SetAsFirstSibling();
             Strip(sky,-extra-top/scale-1,first+1,1,.875f);
             Strip(ground,last-1,1601+extra+bottom/scale,.125f,0);
-            var bg=album.Find("m_Tiles") as RectTransform;
-            if(bg)bg.sizeDelta=new Vector2(totalW+4,totalH*2);
+            ResizePages(totalW,totalH,extra);
             var plate=nav.Find("m_Bar") as RectTransform;
             if(plate)Place(plate,450,53+(300+bottom/scale)/2,totalW+24,300+bottom/scale);
             var curtain=modal.Find("m_Shade") as RectTransform;
@@ -310,14 +410,18 @@ namespace GameLogic
         void BuildTabs()
         {
             Pic(nav,"Bar","collection-panel",450,203,920,300,true);
-            string[] keys={"cottage","task","warehouse","book","bag"}, names={"主页","任务","仓库","藏品屋","商店"};
+            string[] keys={"cottage","task","warehouse","book","bag"};
             for(int i=0;i<tabs.Length;i++)
             {
                 int k=i;
                 tabs[i]=Node(nav,"Tab"+i+"Root",0,129,198,211);
-                Bind(tabs[i],()=>Switch(k));
+                Bind(tabs[i], () =>
+                {
+                    if (active != k) GameFeedback.Pick();
+                    Switch(k);
+                });
                 icons[i]=Pic(tabs[i],"Icon","nav-"+keys[i],99,92,108,96);
-                captions[i]=Text(tabs[i],"Label",names[i],99,166,182,40.8f);
+                captions[i]=Text(tabs[i],"Label",L(navKeys[i]),99,166,182,40.8f);
                 if(i<dividers.Length)dividers[i]=Pic(nav,"Line"+i,null,0,144,2,93,false,"AB61294D").rectTransform;
             }
             warehouseDot = Pic(icons[2].rectTransform,"Unread","clay-stat",96,12,21,21,true,"FF453C").gameObject;
@@ -349,12 +453,16 @@ namespace GameLogic
         {
             HideTips();
             if(tab==active)return;
-            if(tab==1||tab==4){Toast("暂未开放");return;}
+            if(tab==4){Toast("暂未开放");return;}
             Array.Copy(weights,from,tabs.Length);
             active=tab;
             transition=0;
-            home.gameObject.SetActive(tab==0 || tab==2);
+            home.gameObject.SetActive(tab==0);
+            pageBase.gameObject.SetActive(tab!=0);
+            tasks.gameObject.SetActive(tab==1);
+            if(tab==1) { signing=false; DrawTasks(); }
             play.gameObject.SetActive(tab==0);
+            reselect.gameObject.SetActive(tab==0 && Bag.activeOrder>0);
             decor.gameObject.SetActive(tab==0);
             warehouse.gameObject.SetActive(tab==2);
             album.gameObject.SetActive(tab==3);
@@ -368,6 +476,7 @@ namespace GameLogic
             if(lastSize!=root.rect.size || safe!=Screen.safeArea) Resize();
             if(transition<1){transition=Mathf.Min(1,transition+Time.unscaledDeltaTime*4);LayoutTabs();}
             if(toastTime>0 && (toastTime-=Time.unscaledDeltaTime)<=0)toast.gameObject.SetActive(false);
+            TickDaily();
             TickReveal();
         }
 
@@ -378,13 +487,38 @@ namespace GameLogic
             Text(toast,"Label",message,360,51,655,33,"FFF4D4");
             toastTime=1.7f;
         }
+        public void RefreshWallet()
+        {
+            var wallet=data.gamePropData;
+            Stat("Energy",217,177,"clay-energy",PropDefine.Energy+"/"+PropDefine.MaxEnergy,()=>Energy?.Invoke());
+            Stat("Coins",452,228,"clay-coin",wallet.coinCount.ToString("N0"),()=>Toast("暂未开放"));
+        }
+
+        public void RefreshInventory()
+        {
+            if (active == 2) DrawWarehouse();
+            else warehouseDot.SetActive(Bag.unreadBoxes);
+        }
+
+        public void NavigateFromGm(bool select)
+        {
+            if (Bag.HasRewards) return;
+            CloseOverlays();
+            Switch(0);
+            if (select) ShowOrders();
+        }
+
         public void RefreshHome()
         {
+            if(active==1)DrawTasks();
+            else RefreshDaily();
             warehouseDot.SetActive(Bag.unreadBoxes);
-            var wallet=data.gamePropData;
-            Stat("Energy",217,177,"clay-energy",(PropDefine.MaxEnergy-wallet.spentEnergy)+"/"+PropDefine.MaxEnergy,()=>Energy?.Invoke());
-            Stat("Coins",452,228,"clay-coin",wallet.coinCount.ToString("N0"),()=>Toast("暂未开放"));
-            Text(play,"Label",Bag.activeOrder>0?"继续订单":"接取订单",256,59,445,51);
+            RefreshWallet();
+            bool resume=Bag.activeOrder>0;
+            reselect.gameObject.SetActive(active==0 && resume);
+            float width=resume ? 400 : 512;
+            Place(play,resume ? 260 : 450,-play.anchoredPosition.y,width,134);
+            Text(play,"Label",resume?"继续游戏":"接取订单",width/2,59,width-50,51);
             HideChildren(decor);
             foreach(var item in tables.TbCollectible.DataList)
             {
@@ -490,7 +624,7 @@ namespace GameLogic
             _ => "safe-large"
         };
 
-        static string BoxName(Box box) => box.Id switch
+        internal static string BoxName(Box box) => box.Id switch
         {
             1 => "大快递盒",
             2 => "小保险箱",
@@ -498,11 +632,12 @@ namespace GameLogic
             _ => box.Title
         };
 
+        readonly PopupMotion tipMotion = new PopupMotion();
+
         void HideTips()
         {
             selectedSlot = null;
-            warehouseTips.gameObject.SetActive(false);
-            collectibleTips.gameObject.SetActive(false);
+            tipMotion.Close();
             if (selection) selection.gameObject.SetActive(false);
         }
 
@@ -512,6 +647,7 @@ namespace GameLogic
             bool same = selectedSlot == slot;
             HideTips();
             if (same) return false;
+            tipMotion.Reset();
             selectedSlot = slot;
             Vector2 center = panel.InverseTransformPoint(slot.position);
             Vector2 size = slot.rect.size;
@@ -528,20 +664,24 @@ namespace GameLogic
             var tail = (RectTransform)bubble.Find("m_Tail");
             tail.anchoredPosition = new Vector2(center.x-x,-direction*(height/2+10));
             tail.localScale = new Vector3(1,-direction,1);
-            bubble.gameObject.SetActive(true);
+            tipMotion.Open(bubble, bubble, center);
             return true;
         }
 
         void ShowCollectibleTip(RectTransform slot, Collectible item)
         {
             if (!SelectSlot(slot,collectibleTips)) return;
-            itemName.text = Quality[item.Quality]+"  "+item.Title;
+            itemName.font=itemValue.font=itemProgress.font=localeFont;
+            var detail=collectibleTips.Find("m_Detail").GetComponentInChildren<TMP_Text>(true);
+            detail.font=localeFont;
+            detail.text=L(K.recycle_view);
+            itemName.text = L(filters[item.Quality+1])+"  "+ItemTitle(item);
             itemName.color = ColorOf(Inks[item.Quality]);
-            itemValue.text = "收藏价值  "+item.Price.ToString("N0");
+            itemValue.text = Format(K.recycle_value,item.Price.ToString("N0"));
             int level = Bag.Level(item.Id,Rules);
             int target = Rules.Thresholds[Math.Min(level,Rules.Thresholds.Count-1)];
-            itemProgress.text = (level==Rules.Thresholds.Count ? "已满级" : "等级 "+level)
-                +"    收集 "+Bag.Count(item.Id)+" / "+target;
+            itemProgress.text = (level==Rules.Thresholds.Count ? L(K.recycle_full) : Format(K.recycle_level,level))
+                +"    "+Format(K.recycle_count,Bag.Count(item.Id),target);
             Bind((RectTransform)collectibleTips.Find("m_Detail"),()=>Detail(item));
         }
 
@@ -549,12 +689,16 @@ namespace GameLogic
         {
             if (!SelectSlot(slot,warehouseTips)) return;
             selectedBox = box.Id;
-            boxName.text = BoxName(box);
+            boxName.font = boxDescription.font = localeFont;
+            boxName.text = L(boxLabels[box.Id-1]);
+            var caption = warehouseTips.Find("m_Open").GetComponentInChildren<TMP_Text>(true);
+            caption.font = localeFont;
+            caption.text = L(K.recycle_start);
             boxDescription.text = box.Id switch
             {
-                2 => "有机会获得稀有藏品",
-                3 => "必得紫色或更高品质藏品",
-                _ => $"可获得 {box.Minimum} 至 {box.Maximum} 件藏品"
+                2 => L(K.recycle_rare),
+                3 => L(K.recycle_epic),
+                _ => Format(K.recycle_range,box.Minimum,box.Maximum)
             };
         }
 
@@ -564,6 +708,7 @@ namespace GameLogic
             if (result == null) return;
             // 先同时保存库存、奖励及回执，重进时只重播搜寻。
             Save?.Invoke();
+            GameFeedback.Unlock();
             ShowContents(result);
         }
 
@@ -576,9 +721,7 @@ namespace GameLogic
                 Save?.Invoke();
             }
             warehouseDot.SetActive(false);
-            Pic(warehouse,"Panel","collection-panel",450,797,842,1178,true);
-            Pic(warehouse,"Title","clay-title",450,193,456,132,true);
-            Text(warehouse,"Heading","仓库",450,188,330,53);
+            PageTitle(warehouse,"nav-warehouse",L(K.recycle_stock));
             var stock = Bag.boxes.GroupBy(id=>id).OrderBy(group=>group.Key).ToArray();
             for (int i=0;i<24;i++)
             {
@@ -594,36 +737,33 @@ namespace GameLogic
                 Pic(slot,"Icon",BoxIcon(box.Id),91,75,150,129);
                 Text(slot,"Count","×"+stock[i].Count(),131,149,87,31);
                 Bind(slot,()=>ShowWarehouseTip(slot,box));
-                if (box.Id==restoreBox) ShowWarehouseTip(slot,box);
+                if (box.Id==restoreBox)
+                {
+                    SpaceRows();
+                    ShowWarehouseTip(slot,box);
+                }
             }
+            SpaceRows();
         }
 
         void DrawAlbum()
         {
             HideTips();
-            var tile=Pic(album,"Tiles","alley-paving",450,800,940,3500);
-            tile.type=Image.Type.Tiled;
-            tile.pixelsPerUnitMultiplier=tile.sprite.rect.width/(450f*(tile.sprite.pixelsPerUnit/100f));
-            Pic(album,"Panel","collection-panel",450,781,834,1170,true);
-            Pic(album,"Title","clay-title",450,169,415,142,true);
-            Text(album,"Heading","藏品屋",450,166,292,59);
-            var back=Pic(album,"Back","btn-arrow",87,93,96,96);
-            back.rectTransform.localScale=new Vector3(-1,1,1);
-            Bind(back.rectTransform,()=>Switch(0));
+            PageTitle(album,"nav-book",L(K.recycle_album));
             var items=tables.TbCollectible.DataList;
             int xp=items.Sum(i=>Bag.Level(i.Id,Rules)),step=Rules.LevelStep;
             bool full=xp>=items.Count*Rules.Thresholds.Count;
-            Text(album,"Rank","小屋 "+(1+xp/step)+" 级",185,288,207,42);
+            Local(album,"Rank",Format(K.recycle_rank,1+xp/step),185,288,207,38);
             Progress(album,299,288,388,full?1:xp%step/(float)step);
-            Text(album,"Experience",full?"已满级":(xp%step)+" / "+step,754,289,129,33);
+            Local(album,"Experience",full?L(K.recycle_full):(xp%step)+" / "+step,754,289,129,33);
             Pic(album,"Stats","clay-stat",450,365,738,71,true,"FFE2A8");
-            Text(album,"Lit","已点亮   "+items.Count(i=>Bag.Count(i.Id)>0)+" / "+items.Count,244,361,310,32);
-            Text(album,"Value","收藏估值   "+items.Sum(i=>(long)Bag.Count(i.Id)*i.Price).ToString("N0"),610,361,380,32);
+            Local(album,"Lit",Format(K.recycle_lit,items.Count(i=>Bag.Count(i.Id)>0),items.Count),244,361,310,32);
+            Local(album,"Value",Format(K.recycle_worth,items.Sum(i=>(long)Bag.Count(i.Id)*i.Price).ToString("N0")),610,361,380,32);
             for(int j=0;j<6;j++)
             {
                 int q=j-1;
                 var t=Pic(album,"Filter"+j+"Root",filter==q?"remain-bg":"clay-stat",133+j*126,450,119,73,true);
-                Text(t.rectTransform,"Name",q<0?"全部":Quality[q],59,34,110,32,filter==q?"FFF7C9":q<0?Brown:Inks[q]);
+                Local(t.rectTransform,"Name",L(filters[j]),59,34,110,32,filter==q?"FFF7C9":q<0?Brown:Inks[q]);
                 Bind(t.rectTransform,()=>{filter=q;page=0;DrawAlbum();});
             }
             var list=items.Where(i=>filter<0||i.Quality==filter).ToList();
@@ -657,6 +797,13 @@ namespace GameLogic
             Pic(p,"Fill","collection-fill",x+5+fill/2,y,fill,31,true).gameObject.SetActive(fraction>0);
         }
 
+        static string ItemTitle(Collectible item)
+        {
+            string key="recycle_item_"+item.Id;
+            string value=L(key);
+            return value==key ? item.Title : value;
+        }
+
         void Card(RectTransform slot,Collectible item,string extra=null)
         {
             HideChildren(slot);
@@ -665,8 +812,8 @@ namespace GameLogic
             Pic(slot,"Icon","col-"+item.Key,116,81,169,119,false,level==0?"695147":"FFFFFF");
             if(level==0)Text(slot,"Unknown","?",116,81,104,54,"FFF1BD");
             if(item.Exclusive)Pic(slot,"Safe","safe-small",32,30,46,46);
-            Text(slot,"Name",item.Title,116,161,210,30);
-            if(extra!=null||level==0)Text(slot,"Count",extra??"未获得",116,201,211,25,Inks[item.Quality]);
+            Local(slot,"Name",ItemTitle(item),116,161,210,30);
+            if(extra!=null||level==0)Local(slot,"Count",extra??L(K.recycle_unowned),116,201,211,25,Inks[item.Quality]);
             else Stars(slot,116,201,level);
         }
 

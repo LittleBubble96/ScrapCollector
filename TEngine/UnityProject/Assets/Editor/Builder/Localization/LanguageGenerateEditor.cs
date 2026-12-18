@@ -132,7 +132,8 @@ namespace Builder
 
                     HashSet<char> normalChars = CollectCharsForFontGroup(langs, contentTable);
                     HashSet<char> settingChars = CollectCharsForFontGroup(langs, contentTable,
-                        key => key.StartsWith("setting_", StringComparison.Ordinal) || languageNameKeys.Contains(key));
+                        key => key.StartsWith("setting_", StringComparison.Ordinal) ||
+                               key.StartsWith("recycle_", StringComparison.Ordinal) || languageNameKeys.Contains(key));
 
                     if (fontFileName.Equals("TaiWanQuanZiKuZhengKaiTi-2"))
                     {

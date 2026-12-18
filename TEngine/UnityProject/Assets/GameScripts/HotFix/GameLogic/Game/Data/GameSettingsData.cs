@@ -14,6 +14,8 @@ namespace GameLogic.Data
         // ==== 音效大小 =====
         public float MusicVolume = 1f;
         public float SoundVolume = 1f;
+        // 旧存档没有这个字段，默认允许震动。
+        public bool vibrationDisabled;
         
         public void SetMusicVolume(float volume)
         {

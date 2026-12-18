@@ -10,6 +10,8 @@ namespace GameLogic.Data
     public sealed class OrderSnapshot
     {
         public int[] elements, layers, slots;
+        // layers 保留初始排布，旧存档没有下沉记录。
+        public int[] currentLayers;
         public bool[] collected;
         // 容器紧跟普通物件存放，沿用同一组位置和拾取标记。旧局首次打开时补生成一次。
         public int[] containerTypes;
@@ -25,9 +27,53 @@ namespace GameLogic.Data
         public int[] ids, previous, converted;
     }
 
+    // 按本地自然日结算。签到周期跨日保留，任务和领取记录每天独立。
+    [Serializable]
+    public sealed class DailyProgress
+    {
+        public long day, lastSign;
+        public int nextSign, orders, matches, recycled, opened, claimed;
+        public static readonly int[] Goals = { 1, 30, 100, 1, 3 };
+        public const int FinalReward = 5;
+        public bool CanSign => lastSign < day;
+        public bool ResetIfNeeded(DateTime now)
+        {
+            if (now.Date.Ticks <= day) return false;
+            day = now.Date.Ticks;
+            orders = matches = recycled = opened = claimed = 0;
+            return true;
+        }
+        public int Progress(int i) => Math.Min(Goals[i], i switch
+        {
+            1 => matches, 2 => recycled, 3 => opened, _ => orders
+        });
+        public int Completed
+        {
+            get
+            {
+                int count = 0;
+                for (int i = 0; i < Goals.Length; i++)
+                    if (Progress(i) == Goals[i]) count++;
+                return count;
+            }
+        }
+        public bool Taken(int i) => (claimed & (1 << i)) != 0;
+        public bool Ready(int i) => !Taken(i) && (i == FinalReward
+            ? Completed == Goals.Length : Progress(i) == Goals[i]);
+        public bool HasReward
+        {
+            get
+            {
+                for (int i=0; i<=FinalReward; i++) if (Ready(i)) return true;
+                return false;
+            }
+        }
+    }
+
     [Serializable]
     public sealed class CollectionData
     {
+        public DailyProgress daily = new DailyProgress();
         // 配置 ID 是稳定的存档键，零号保留。
         public int[] counts = Array.Empty<int>();
         public int activeOrder, wins, goldDry, redDry, bonusCoins;
@@ -41,6 +87,7 @@ namespace GameLogic.Data
 
         public void Initialize()
         {
+            daily ??= new DailyProgress();
             counts ??= Array.Empty<int>();
             boxes ??= new List<int>();
             // 旧版库存只保存待开启的结算箱。迁移一次，避免下一单重复显示旧箱子。
@@ -70,6 +117,8 @@ namespace GameLogic.Data
             unreadBoxes |= lastBoxCount > 0;
             wallet.coinCount += bonusCoins;
             wins++;
+            daily.ResetIfNeeded(DateTime.Now);
+            daily.orders++;
             board = null;
             activeOrder = 0;
             pendingSummary = true;
@@ -138,6 +187,8 @@ namespace GameLogic.Data
                 redDry = grades[n-1] >= 4 ? 0 : redDry + 1;
             }
             boxes.RemoveAt(index);
+            daily.ResetIfNeeded(DateTime.Now);
+            daily.opened++;
             receipt = result;
             return receipt;
         }

@@ -1,32 +1,104 @@
 using Cysharp.Threading.Tasks;
+using DG.Tweening;
 using TEngine;
 using UnityEngine;
 
 namespace GameLogic
 {
+    // 复用窗口生命周期和主页淡入节奏，透明度单独控制，不改变适配后的根节点尺寸。
+    public abstract class ClayPage : UIWindow
+    {
+        internal EnergyBar energyBar;
+        protected override void RegisterEvent()
+        {
+            base.RegisterEvent();
+            AddUIEvent(EventDefine.Event_EnergyChanged, () =>
+            {
+                RefreshEnergy();
+                energyBar.Tick(true);
+            });
+        }
+
+        internal abstract void RefreshEnergy();
+
+        CanvasGroup page;
+        Tween fade;
+        string[] adSlots;
+
+        protected void EnterAds(params string[] ids)
+        {
+            adSlots = ids;
+            AdSystem.EnterPage(ids);
+        }
+
+        // 主页和局内共用激励广告位，旧页必须在新页进入前释放，不能等淡出结束。
+        void ExitAds()
+        {
+            if (adSlots == null) return;
+            AdSystem.ExitPage(adSlots);
+            adSlots = null;
+        }
+
+        protected override void OnInAnimation()
+        {
+            fade?.Kill();
+            if (!gameObject.TryGetComponent(out page)) page = gameObject.AddComponent<CanvasGroup>();
+            page.interactable = false;
+            page.alpha = 0;
+            fade = page.DOFade(1f, .17f).SetUpdate(true).SetLink(gameObject).OnComplete(() =>
+            {
+                page.interactable = true;
+                CompleteInAnimation();
+            });
+        }
+
+        protected override void OnOutAnimation()
+        {
+            ExitAds();
+            fade?.Kill();
+            if (!page) { CompleteOutAnimation(); return; }
+            page.interactable = false;
+            fade = page.DOFade(0f, .17f).SetUpdate(true).SetLink(gameObject).OnComplete(CompleteOutAnimation);
+        }
+
+        protected override void OnClose()
+        {
+            ExitAds();
+            fade?.Kill();
+            fade = null;
+            base.OnClose();
+        }
+    }
+
     [Window(UILayer.UI, location:"UIHome")]
-    class UIHome : UIWindow
+    class UIHome : ClayPage
     {
         HomeSurface _surface;
-        bool _watching;
+
 
         protected override void ScriptGenerator()
         {
             var cache=GameManager.Instance.CacheManager;
+            EnergySystem.Sync();
             _surface=new HomeSurface((RectTransform)transform,ConfigSystem.Instance.Tables,cache.CacheData)
             {
                 Save=cache.Save,
                 Settings=()=>GameModule.UI.ShowUIAsync<UISetting>(),
-                Energy=()=>Refill().Forget(),
-                StartOrder=id=>Start(id).Forget()
+                Energy=()=>energyBar.Open(),
+                StartOrder=id=>Start(id).Forget(),
+                ResumeGame=()=>Start(null).Forget()
             };
+            var bar = (RectTransform)transform.Find("m_ViewportRoot/m_HeaderRoot/m_EnergyRoot");
+            energyBar = new EnergyBar(bar,(RectTransform)bar.Find("m_Icon"),
+                bar.GetComponentInChildren<TMPro.TMP_Text>(true).font);
         }
 
         protected override void OnRefresh()
         {
             base.OnRefresh();
             GameEvent.Send(EventDefine.Event_UITopUpdate,new UITopData(showCoin:false,showBack:false));
-            AdSystem.EnterPage(AdIds.Tip);
+            EnterAds(AdIds.Tip, AdIds.DoubleReward);
+            energyBar.Tick(true);
             _surface.RefreshHome();
             if (UserDatas is { Length: > 0 } && UserDatas[0] is true && !GameManager.Instance.Collection.HasRewards)
                 _surface.ShowOrders();
@@ -34,42 +106,32 @@ namespace GameLogic
                 _surface.ShowPending();
         }
 
-        async UniTask Start(int id)
+        async UniTask Start(int? orderId)
         {
-            if(_watching||GameManager.Instance.ChangingOrder)return;
+            if(GameManager.Instance.ChangingOrder)return;
             int version=OpenVersion;
-            await GameManager.Instance.StartOrder(id);
+            if (orderId.HasValue) await GameManager.Instance.StartOrder(orderId.Value);
+            else await GameManager.Instance.ResumeGame();
             if(IsOpen && OpenVersion==version && GameManager.Instance.Collection.activeOrder==0)
                 _surface.Toast("订单暂时无法接取");
         }
 
-        async UniTask Refill()
+        internal override void OnLanguageChanged() => _surface?.RefreshLanguage();
+        internal override void RefreshEnergy() => _surface.RefreshWallet();
+
+        protected override void OnUpdate()
         {
-            if(_watching || GameManager.Instance.ChangingOrder)return;
-            if(PropDefine.Energy>=PropDefine.MaxEnergy){_surface.Toast("体力已满");return;}
-            if(!AdSystem.IsAdAvailable(AdIds.Tip))
-            {
-                AdSystem.Preload(AdIds.Tip);
-                _surface.Toast("广告加载中，稍后再试");
-                return;
-            }
-            int version=OpenVersion;
-            _watching=true;
-            try
-            {
-                bool earned=await AdSystem.ShowRewardedAdAsync(AdIds.Tip);
-                if(!IsOpen || OpenVersion!=version)return;
-                _surface.Toast(earned && PropDefine.ChangeEnergy(1)?"体力 +1":"未获得体力");
-                _surface.RefreshHome();
-            }
-            finally { _watching=false; }
+            energyBar.Tick();
+            _surface.Tick();
         }
 
-        protected override void OnUpdate() => _surface?.Tick();
+        internal void RefreshWallet() => _surface.RefreshWallet();
+        internal void RefreshInventory() => _surface.RefreshInventory();
+        internal void NavigateFromGm(bool select) => _surface.NavigateFromGm(select);
 
         protected override void OnClose()
         {
-            AdSystem.ExitPage(AdIds.Tip);
+            if (gameObject) _surface.CloseOverlays();
             base.OnClose();
         }
     }

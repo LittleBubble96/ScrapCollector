@@ -26,6 +26,7 @@ namespace GameLogic
         public static int Event_CharacterLayoutUpdate = "Event_CharacterLayoutUpdate".GetHashCode();
         public static int Event_ContainerPickup = "Event_ContainerPickup".GetHashCode();
         public static int Event_ScrapRoundChanged = "Event_ScrapRoundChanged".GetHashCode();
+        public static int Event_EnergyChanged = "Event_EnergyChanged".GetHashCode();
 
         /// <summary>道具提示高亮笔画事件，携带 List&lt;int&gt;（需要高亮的笔画索引列表）</summary>
         public static int Event_PropTipHighlight = "Event_PropTipHighlight".GetHashCode();

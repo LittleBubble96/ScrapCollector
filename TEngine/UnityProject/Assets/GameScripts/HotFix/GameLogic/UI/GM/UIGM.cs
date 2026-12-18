@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
-using GameLogic.Data;
 using GameLogic.GamePlay.CorePlay;
 using TEngine;
 using UnityEngine;
@@ -31,7 +30,11 @@ namespace GameLogic
         protected override void OnRefresh()
         {
             base.OnRefresh();
-            if (_groupDic != null) return; // 防止重复生成
+            if (_groupDic != null)
+            {
+                RefreshStatus();
+                return;
+            }
             // OnRefresh 由框架同步调用，无法 await；异步生成以 fire-and-forget 方式启动，
             // 内部按顺序 await 各 CreateWidgetByPathAsync，保证 _curTitle/_curGroup 状态流正确。
             GenerateGmItemsAsync().Forget();
@@ -83,6 +86,8 @@ namespace GameLogic
 
         private void OnClickTopBtn(string title)
         {
+            _selectedTab = title;
+            RefreshStatus();
             foreach (var group in _groupDic)
             {
                 foreach (var items in group.Value)
@@ -101,171 +106,148 @@ namespace GameLogic
 
         #endregion
 
-        #region 具体功能
+        // 资源页直接显示存档值，连续点击时不用关闭面板确认。
+        private GmGroupWidget _energy, _coins, _tools, _orders, _warehouse;
+        private string _selectedTab = "资源";
 
         private async UniTaskVoid GenerateGmItemsAsync()
         {
-            #region 局内
-
-            await CreateTopBtnAsync("局内");
-
-            await CreateGmGroupAsync("关卡");
-            await CreateBtnAsync("跳转关卡到183", () =>
+            await CreateTopBtnAsync("资源");
+            _energy = await CreateGmGroupAsync("体力");
+            await CreateBtnAsync("体力 +1", () => AddEnergy(1));
+            await CreateBtnAsync("补满体力", () => AddEnergy(Math.Max(0, PropDefine.MaxEnergy - PropDefine.Energy)));
+            await CreateNumberAsync("增加体力", AddEnergy, 1);
+            _coins = await CreateGmGroupAsync("金币");
+            await CreateBtnAsync("金币 +1000", () => SetCount(PropType.Coin,
+                (int)Math.Min(int.MaxValue, (long)PropDefine.CoinCount + 1000)));
+            await CreateNumberAsync("设置金币", n => SetCount(PropType.Coin, n));
+            _tools = await CreateGmGroupAsync("道具");
+            await CreateNumberAsync("设置移除", n => SetCount(PropType.Tip, n));
+            await CreateNumberAsync("设置凑齐", n => SetCount(PropType.Next, n));
+            await CreateNumberAsync("设置打乱", n => SetCount(PropType.Reset, n));
+            await CreateBtnAsync("道具全 999", () =>
             {
-                if (GameManager.Instance.TrySetCorePlayLevel(183))
-                    Log.Info($"[GM] 关卡数据已切换并保存为 {183}，重新进入游戏后显示目标关卡");
-                else
-                    Log.Warning($"[GM] 跳关失败，请检查关卡 {183} 的配置；原进度未修改");
+                PropDefine.InitPropCounts(999, PropDefine.CoinCount, 999, 999);
+                RefreshStatus();
             });
-            await CreateBtnAndInputAsync("跳转关卡", input => SetLevelFromInput(input, overwriteUnlockedLevel: false));
-            await CreateBtnAndInputAsync("设置解锁关卡", input => SetLevelFromInput(input, overwriteUnlockedLevel: true));
-            await CreateBtnAsync("下一关", () =>
+
+            await CreateTopBtnAsync("订单");
+            _orders = await CreateGmGroupAsync("当前订单");
+            await CreateBtnAsync("选择订单", () => Navigate(true));
+            await CreateBtnAsync("返回主页", () => Navigate(false));
+            await CreateBtnAsync("完成本单", FinishOrder);
+
+            await CreateTopBtnAsync("仓库");
+            _warehouse = await CreateGmGroupAsync("库存");
+            foreach (var box in ConfigSystem.Instance.Tables.TbBox.DataList)
             {
-                var manager = GameManager.Instance;
-                int nextLevelId = manager.CurrentGamePlay.CurrentLevelId + 1;
-                if (manager.TrySetCorePlayLevel(nextLevelId)) manager.StartGame().Forget();
-            });
-            await CreateBtnAsync("直接通关", () =>
-            {
-                var gameplay = GameManager.Instance.CurrentGamePlay as CorePlayGamePlay;
-                if (gameplay != null && gameplay.CurrentLevelData != null)
+                int id = box.Id;
+                await CreateBtnAsync(HomeSurface.BoxName(box) + " +1", () =>
                 {
-                    int levelId = gameplay.CurrentLevelId;
-                    gameplay.EndGame();
-                    GameEvent.Send(EventDefine.Event_LevelCompleted, levelId);
-                    Log.Info($"[GM] 直接通关 关卡 {levelId}");
-                }
-            });
-            await CreateBtnAsync("重置进度", () =>
-            {
-                GameManager.Instance.ResetProgress();
-                Log.Info("[GM] 进度已重置");
-            });
-
-            await CreateGmGroupAsync("道具");
-
-            await CreateBtnAndInputAsync("设置提示数量", (num) =>
-            {
-                if (int.TryParse(num, out int count))
-                {
-                    PropDefine.InitPropCounts(count, PropDefine.CoinCount, PropDefine.ResetCount);
-                    Log.Info($"[GM] 提示道具设为 {count}");
-                }
-            });
-            
-            await CreateBtnAndInputAsync("设置重置数量", (num) =>
-            {
-                if (int.TryParse(num, out int count))
-                {
-                    PropDefine.InitPropCounts(PropDefine.TipCount, PropDefine.CoinCount, count);
-                    Log.Info($"[GM] 重置道具设为 {count}");
-                }
-            });
-
-            await CreateBtnAndInputAsync("设置下一关数量", (num) =>
-            {
-                if (int.TryParse(num, out int count))
-                {
-                    PropDefine.InitPropCounts(
-                        PropDefine.TipCount,
-                        PropDefine.CoinCount,
-                        PropDefine.ResetCount,
-                        count);
-                    Log.Info($"[GM] 下一关道具设为 {count}");
-                }
-            });
-            
-            await CreateBtnAndInputAsync("设置金币数量", (num) =>
-            {
-                if (int.TryParse(num, out int count))
-                {
-                    PropDefine.InitPropCounts(PropDefine.TipCount, count, PropDefine.ResetCount);
-                    Log.Info($"[GM] 金币设为 {count}");
-                }
-            });
-            await CreateBtnAsync("道具设为999", () =>
-            {
-                PropDefine.InitPropCounts(999, 999, 999, 999);
-                Log.Info("[GM] 道具均设为 999");
-            });
-
-            await CreateGmGroupAsync("状态");
-            await CreateBtnAsync("打印当前状态", () =>
-            {
-                var gm = GameManager.Instance;
-                var gp = gm.CurrentGamePlay as CorePlayGamePlay;
-                Log.Info($"[GM] === 游戏状态 ===");
-                Log.Info($"[GM] 当前关卡ID: {gp?.CurrentLevelId ?? -1}");
-                Log.Info($"[GM] 最高解锁关卡ID: {gm.UnlockedLevelId}");
-                Log.Info($"[GM] 关卡总数: {gp?.TotalLevelCount ?? 0}");
-                Log.Info($"[GM] 游戏运行中: {gp?.IsGameRunning ?? false}");
-                Log.Info($"[GM] 提示道具: {PropDefine.TipCount}");
-                Log.Info($"[GM] 重置道具: {PropDefine.ResetCount}");
-                Log.Info($"[GM] 下一关道具: {PropDefine.NextCount}");
-                Log.Info($"[GM] 金币: {PropDefine.CoinCount}");
-                Log.Info($"[GM] 基字: {gp?.GetBaseCharacter() ?? "无"}");
-                Log.Info($"[GM] 已找到答案: {gp?.FoundAnswerIndices?.Count ?? 0}");
-                Log.Info($"[GM] ================");
-            });
-
-            #endregion
-
-            #region 活动
-
-            await CreateTopBtnAsync("活动");
-            await CreateGmGroupAsync("活动");
-            await CreateBtnAsync("打开活动弹窗", () =>
-            {
-                // TODO: 接入活动弹窗
-                Log.Info("[GM] 活动弹窗（待实现）");
-            });
-
-            #endregion
-
-            #region 其他
-
-            await CreateTopBtnAsync("其他");
-            await CreateGmGroupAsync("导航");
-            await CreateBtnAsync("返回主界面", () =>
-            {
-                GameManager.Instance.ReturnToHome();
-                Log.Info("[GM] 返回主界面");
-            });
-            await CreateBtnAsync("关闭GM面板", () =>
-            {
-                GameModule.UI.CloseUI<UIGM>();
-                Log.Info("[GM] GM面板已关闭");
-            });
-
-            #endregion
-
-            // 默认显示第一个 Tab
-            if (_groupDic.Count > 0)
-            {
-                var enumerator = _groupDic.GetEnumerator();
-                enumerator.MoveNext();
-                OnClickTopBtn(enumerator.Current.Key);
+                    var manager = GameManager.Instance;
+                    // 待结算界面依赖仓库末尾的入库顺序。
+                    if (manager.Collection.HasRewards)
+                    {
+                        _warehouse.SetTitle("请先领取结算或开箱奖励");
+                        return;
+                    }
+                    manager.Collection.boxes.Add(id);
+                    manager.Collection.unreadBoxes = true;
+                    manager.CacheManager.Save();
+                    GameModule.UI.GetUIAsync<UIHome>(home => home.RefreshInventory());
+                    RefreshStatus();
+                });
             }
+            OnClickTopBtn(_selectedTab);
         }
 
-        private static void SetLevelFromInput(string input, bool overwriteUnlockedLevel)
+        private UniTask CreateNumberAsync(string label, Action<int> apply, int minimum = 0)
         {
-            if (!int.TryParse(input, out int levelId) || levelId < 1)
+            var group = _curGroup;
+            return CreateBtnAndInputAsync(label, input =>
             {
-                Log.Warning("[GM] 请输入大于 0 的整数关卡号");
-                return;
-            }
-
-            var manager = GameManager.Instance;
-            if (!manager.TrySetCorePlayLevel(levelId, overwriteUnlockedLevel))
-            {
-                Log.Warning($"[GM] 设置关卡失败，请检查关卡 {levelId} 的配置；原进度未修改");
-                return;
-            }
-
-            Log.Info($"[GM] 当前关卡 {levelId}，最高解锁关卡 {manager.UnlockedLevelId}，重新进入游戏后显示目标关卡");
+                if (int.TryParse(input, out int value) && value >= minimum) apply(value);
+                else group.SetTitle($"{label}请输入不小于 {minimum} 的整数");
+            });
         }
 
-        #endregion
+        private void AddEnergy(int amount)
+        {
+            if (amount > 0 && !PropDefine.ChangeEnergy(amount))
+            {
+                _energy.SetTitle("体力数量过大");
+                return;
+            }
+            RefreshStatus();
+        }
+
+        // 老存档沿用 Tip / Next / Reset，分别对应移除、凑齐、打乱。
+        private void SetCount(PropType type, int count)
+        {
+            PropDefine.InitPropCounts(
+                type == PropType.Tip ? count : PropDefine.TipCount,
+                type == PropType.Coin ? count : PropDefine.CoinCount,
+                type == PropType.Reset ? count : PropDefine.ResetCount,
+                type == PropType.Next ? count : PropDefine.NextCount);
+            if (type == PropType.Coin) RefreshWallet();
+            else RefreshStatus();
+        }
+
+        private void RefreshWallet()
+        {
+            GameModule.UI.GetUIAsync<UIHome>(home => home.RefreshWallet());
+            RefreshStatus();
+        }
+
+        private void RefreshStatus()
+        {
+            var bag = GameManager.Instance.Collection;
+            _energy?.SetTitle($"体力  {PropDefine.Energy}/{PropDefine.MaxEnergy}");
+            _coins?.SetTitle($"金币  {PropDefine.CoinCount}");
+            _tools?.SetTitle($"移除 {PropDefine.TipCount}    凑齐 {PropDefine.NextCount}    打乱 {PropDefine.ResetCount}");
+            var order = ConfigSystem.Instance.Tables.TbOrder.GetOrDefault(bag.activeOrder);
+            _orders?.SetTitle($"{order?.Title ?? "暂无订单"}    已完成 {bag.wins} 单");
+            _warehouse?.SetTitle($"库存 {bag.boxes.Count} 件    距上次金或红 {bag.goldDry} 次    距上次红 {bag.redDry} 次");
+        }
+
+        private bool CanLeave()
+        {
+            var manager = GameManager.Instance;
+            if (!manager.ChangingOrder && manager.CurrentView?.ScrapView?.Busy != true &&
+                !GameModule.UI.HasWindow<UISetting>() && !GameModule.UI.HasWindow<UIEnergy>()) return true;
+            _orders.SetTitle("请先关闭弹窗或等待动画结束");
+            return false;
+        }
+
+        private void Navigate(bool select)
+        {
+            if (!CanLeave()) return;
+            Hide();
+            if (GameModule.UI.HasWindow<UIHome>())
+                GameModule.UI.GetUIAsync<UIHome>(home => home.NavigateFromGm(select));
+            else if (select) GameManager.Instance.ReturnToOrders();
+            else GameManager.Instance.ReturnToHome();
+        }
+
+        private void FinishOrder()
+        {
+            if (!CanLeave()) return;
+            var manager = GameManager.Instance;
+            var game = manager.CurrentGamePlay as CorePlayGamePlay;
+            var round = game?.Scrap;
+            if (!GameModule.UI.HasWindow<UICorePlay>() || manager.Collection.activeOrder <= 0 ||
+                round == null || round.State == ScrapRoundState.Won)
+            {
+                _orders.SetTitle("请先进入订单");
+                return;
+            }
+            // 按正常三消规则清空，再拾取剩余容器，沿用游戏的通关和入库流程。
+            while (round.CanUse(ScrapTool.Collect))
+                if (round.CompleteGroup() == null) return;
+            for (int i = round.OrdinaryCount; i < round.Pieces.Count; i++)
+                if (!round.Pieces[i].Collected) round.TryPickBox(i);
+            Hide();
+            game.SettleScrapTool();
+        }
     }
 }
