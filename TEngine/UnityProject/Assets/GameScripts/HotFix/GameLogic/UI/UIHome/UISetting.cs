@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using GameLogic.Localization;
 using GameLogic.UI;
@@ -13,6 +13,11 @@ namespace GameLogic
     [Window(UILayer.UI,location:"UISetting")]
     class UISetting : UIWindow
     {
+        internal enum Source { Game }
+        private RectTransform _panel;
+        private RectTransform _vibrationKnob;
+        private Button _home;
+        private TMP_Text _homeLabel;
         private RTLTextMeshPro _titleTmp;
         private RTLTextMeshPro _settingMusicTmp;
         private RTLTextMeshPro _settingSfxTmp;
@@ -49,12 +54,12 @@ namespace GameLogic
             
             _musicVolume =FindChildComponent<Slider>("Panel/MusicSlider");
             _soundVolume = FindChildComponent<Slider>("Panel/SfxSlider");
-            // 沿用设置面板内闲置的通知行，放在音效与语言之间。
+            _panel = (RectTransform)transform.Find("Panel");
             _vibration = FindChildComponent<Toggle>("Panel/Toggle Dot Red");
-            _settingNotificationTmp.rectTransform.anchoredPosition = new Vector2(-206.5f, -33f);
-            _vibration.GetComponent<RectTransform>().anchoredPosition = new Vector2(193f, -33f);
-            _settingNotificationTmp.gameObject.SetActive(true);
-            _vibration.gameObject.SetActive(true);
+            _vibrationKnob = (RectTransform)_vibration.transform.Find("Knob");
+            _home = FindChildComponent<Button>("Panel/Home");
+            _homeLabel = _home.GetComponentInChildren<TMP_Text>(true);
+            CreateWidget<XYButton>("Panel/Home").OnAddListener(ReturnHome);
             _vibration.onValueChanged.AddListener(OnVibrationChanged);
 
             _bgCloseBtn = CreateWidget<XYButton>("closeBtn");
@@ -77,8 +82,31 @@ namespace GameLogic
             _animation.PlayAnimWithDelayAnimLen(_hideAnim, base.OnOutAnimation, CloseToken).Forget();
         }
 
+        private void ReturnHome()
+        {
+            var manager = GameManager.Instance;
+            if (!_home.gameObject.activeSelf || manager.CurrentView?.ScrapView?.Busy == true ||
+                manager.Collection.pendingSummary || manager.ChangingOrder) return;
+            _home.interactable = false;
+            Hide();
+            manager.ReturnToHome();
+        }
+
+        private void RefreshVibration()
+        {
+            // 开关共用一层九宫格底图，避免切换时两套圆角叠出灰边。
+            bool enabled = _vibration.isOn;
+            _vibration.targetGraphic.color = enabled
+                ? new Color32(146, 229, 76, 255)
+                : new Color32(166, 160, 157, 255);
+            var track = _vibration.targetGraphic.rectTransform;
+            float offset = (track.rect.width - track.rect.height) * track.localScale.x * .5f;
+            _vibrationKnob.anchoredPosition = new Vector2(enabled ? offset : -offset, 0);
+        }
+
         private void OnVibrationChanged(bool enabled)
         {
+            RefreshVibration();
             var cache = GameManager.Instance.CacheManager;
             cache.CacheData.gameSettingsData.vibrationDisabled = !enabled;
             cache.Save();
@@ -100,6 +128,10 @@ namespace GameLogic
         protected override void OnRefresh()
         {
             base.OnRefresh();
+            bool inGame = UserDatas is { Length: > 0 } && UserDatas[0] is Source.Game;
+            _home.gameObject.SetActive(inGame);
+            _home.interactable = inGame;
+            _panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, inGame ? 948 : 778);
             var cacheData = GameManager.Instance?.CacheManager?.CacheData?.gameSettingsData;
             if (cacheData != null)
             {
@@ -107,6 +139,7 @@ namespace GameLogic
                 _soundVolume.value = cacheData.SoundVolume;
                 _vibration.SetIsOnWithoutNotify(!cacheData.vibrationDisabled);
             }
+            RefreshVibration();
             RefreshText();
             RefreshLanguageDropdown();
         }
@@ -120,6 +153,7 @@ namespace GameLogic
 
         private void RefreshText()
         {
+            _homeLabel.text = LocalizationHelper.GetLocalText(LanguageKey.back_home_btn);
             _titleTmp.text = LocalizationHelper.GetLocalText(LanguageKey.setting_title);
             _settingMusicTmp.text = LocalizationHelper.GetLocalText(LanguageKey.setting_music);
             _settingSfxTmp.text = LocalizationHelper.GetLocalText(LanguageKey.setting_sfx);

@@ -22,12 +22,6 @@ public sealed partial class Collectible : Luban.BeanBase
         Quality = _buf.ReadInt();
         Exclusive = _buf.ReadBool();
         Price = _buf.ReadInt();
-        Region = _buf.ReadString();
-        Kind = _buf.ReadString();
-        X = _buf.ReadInt();
-        Y = _buf.ReadInt();
-        W = _buf.ReadInt();
-        H = _buf.ReadInt();
     }
 
     public static Collectible DeserializeCollectible(ByteBuf _buf)
@@ -41,12 +35,6 @@ public sealed partial class Collectible : Luban.BeanBase
     public readonly int Quality;
     public readonly bool Exclusive;
     public readonly int Price;
-    public readonly string Region;
-    public readonly string Kind;
-    public readonly int X;
-    public readonly int Y;
-    public readonly int W;
-    public readonly int H;
    
     public const int __ID__ = 1679777728;
     public override int GetTypeId() => __ID__;
@@ -64,12 +52,6 @@ public sealed partial class Collectible : Luban.BeanBase
         + "quality:" + Quality + ","
         + "exclusive:" + Exclusive + ","
         + "price:" + Price + ","
-        + "region:" + Region + ","
-        + "kind:" + Kind + ","
-        + "x:" + X + ","
-        + "y:" + Y + ","
-        + "w:" + W + ","
-        + "h:" + H + ","
         + "}";
     }
 }

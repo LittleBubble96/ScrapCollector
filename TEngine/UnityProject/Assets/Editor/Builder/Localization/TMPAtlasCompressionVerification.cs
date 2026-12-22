@@ -30,7 +30,7 @@ internal static class TMPAtlasCompressionVerification
 
     private static TMP_FontAsset Create(string text, bool isStatic = true, int width = 256)
     {
-        var source = AssetDatabase.LoadAssetAtPath<Font>("Assets/AssetArt/Font/TaiWanQuanZiKuZhengKaiTi-2.ttf");
+        var source = AssetDatabase.LoadAssetAtPath<Font>("Assets/AssetArt/Font/ResourceHanRoundedCN-Bold.ttf");
         var font = TMP_FontAsset.CreateFontAsset(source, 60, 6, GlyphRenderMode.SDF8, width, 256,
             AtlasPopulationMode.Dynamic, false);
         Check(font.TryAddCharacters(text), "Bake " + text);
@@ -89,7 +89,7 @@ internal static class TMPAtlasCompressionVerification
             AssetDatabase.AddObjectToAsset(originalMaterial, existing);
             AssetDatabase.AddObjectToAsset(originalAtlas, existing);
             GenerateTMPUtility.SetTextureReadable(originalAtlas, false);
-            var fallback = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/AssetRaw/Fonts/TaiWanQuanZiKuZhengKaiTi-2 SDF.asset");
+            var fallback = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/AssetRaw/Fonts/ResourceHanRoundedCN-Bold SDF.asset");
             existing.fallbackFontAssetTable.Add(fallback);
             var preset = new Material(existing.material);
             preset.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.13f);

@@ -6,12 +6,6 @@
         <var name="quality" type="int" />
         <var name="exclusive" type="bool" />
         <var name="price" type="int" />
-        <var name="region" type="string" />
-        <var name="kind" type="string" />
-        <var name="x" type="int" />
-        <var name="y" type="int" />
-        <var name="w" type="int" />
-        <var name="h" type="int" />
     </bean>
     <table name="TbCollectible" value="Collectible" input="*@GalleryCollectible.json" group="c" mode="map" index="id" />
     <bean name="Order">
@@ -65,4 +59,34 @@
         <var name="box" type="int" />
     </bean>
     <table name="TbMilestone" value="Milestone" input="*@GalleryMilestone.json" group="c" mode="map" index="id" />
+    <bean name="Display">
+        <var name="id" type="int" />
+        <var name="collectibleId" type="int" />
+        <var name="level" type="int" />
+        <var name="sprite" type="string" />
+        <var name="x" type="int" />
+        <var name="y" type="int" />
+        <var name="w" type="int" />
+        <var name="h" type="int" />
+        <var name="angle" type="int" />
+        <var name="layer" type="int" />
+        <var name="hookX" type="int" />
+        <var name="hookY" type="int" />
+        <var name="primary" type="bool" />
+        <var name="motion" type="string" />
+        <var name="amplitude" type="float" />
+        <var name="speed" type="float" />
+    </bean>
+    <table name="TbDisplay" value="Display" input="*@GalleryDisplay.json" group="c" mode="map" index="id" />
+    <bean name="AdPlacement">
+        <var name="id" type="int" />
+        <var name="key" type="string" />
+        <var name="adId" type="string" />
+        <var name="enabled" type="bool" />
+        <var name="dailyLimit" type="int" />
+        <var name="reward" type="string" />
+        <var name="boxId" type="int" />
+        <var name="amount" type="int" />
+    </bean>
+    <table name="TbAdPlacement" value="AdPlacement" input="*@GalleryAdPlacement.json" group="c" mode="map" index="id" />
 </module>

@@ -162,11 +162,10 @@ namespace GameLogic
             FindChildComponent<Transform>(add + "/m_AddIcon").gameObject.SetActive(true);
             FindChildComponent<Transform>(add + "/m_Loading").gameObject.SetActive(false);
             CreateWidget<XYButton>(add).OnAddListener(() => energyBar.Open());
-            CreateWidget<XYButton>(Header + "m_SettingsRoot").OnAddListener(() => GameModule.UI.ShowUIAsync<UISetting>());
-            CreateWidget<XYButton>(Header + "m_BackRoot").OnAddListener(() =>
+            CreateWidget<XYButton>(Header + "m_SettingsRoot").OnAddListener(() =>
             {
-                if (GameManager.Instance.CurrentView?.ScrapView?.Busy == true) return;
-                GameManager.Instance.ReturnToHome();
+                if (GameManager.Instance.Collection.pendingSummary) return;
+                GameModule.UI.ShowUIAsync<UISetting>(UISetting.Source.Game);
             });
             _submitBtnText = FindChildComponent<RTLTextMeshPro>(Footer + "m_SubmitRoot/m_SubmitText");
             _submitButton = CreateWidget<XYButton>(Footer + "m_SubmitRoot");
@@ -348,7 +347,7 @@ namespace GameLogic
         /// <summary>获取当前关卡名称</summary>
         private string GetLevelName()
         {
-            if (GameManager.Instance.CurrentGamePlay == null) return "";
+            if (GameManager.Instance.CurrentGamePlay?.CurrentLevelData == null) return "";
             int level = GameManager.Instance.CurrentGamePlay.CurrentLevelId;
             return string.Format(LocalizationHelper.GetLocalText(LanguageKey.level_title), level, GameManager.Instance.CurrentGamePlay.CurrentLevelData.baseCharacter);
         }

@@ -151,6 +151,60 @@ public partial class Tables
         m_TbMilestone = new gallery.TbMilestone(await defaultLoaderAsync("gallery_tbmilestone"));
         m_TbMilestone.ResolveRef(this);
     }
+    private gallery.TbDisplay m_TbDisplay;
+    public gallery.TbDisplay TbDisplay
+    {
+        get
+        {
+            if (m_TbDisplay == null)
+            {
+                m_TbDisplay = new gallery.TbDisplay(defaultLoader("gallery_tbdisplay"));
+                m_TbDisplay.ResolveRef(this);
+            }
+            return m_TbDisplay;
+        }
+        set
+        {
+            m_TbDisplay = value;
+            m_TbDisplay.ResolveRef(this);
+        }
+    }
+    public async UniTask TbDisplayAsync()
+    {
+        if (m_TbDisplay != null)
+        {
+            return;
+        }
+        m_TbDisplay = new gallery.TbDisplay(await defaultLoaderAsync("gallery_tbdisplay"));
+        m_TbDisplay.ResolveRef(this);
+    }
+    private gallery.TbAdPlacement m_TbAdPlacement;
+    public gallery.TbAdPlacement TbAdPlacement
+    {
+        get
+        {
+            if (m_TbAdPlacement == null)
+            {
+                m_TbAdPlacement = new gallery.TbAdPlacement(defaultLoader("gallery_tbadplacement"));
+                m_TbAdPlacement.ResolveRef(this);
+            }
+            return m_TbAdPlacement;
+        }
+        set
+        {
+            m_TbAdPlacement = value;
+            m_TbAdPlacement.ResolveRef(this);
+        }
+    }
+    public async UniTask TbAdPlacementAsync()
+    {
+        if (m_TbAdPlacement != null)
+        {
+            return;
+        }
+        m_TbAdPlacement = new gallery.TbAdPlacement(await defaultLoaderAsync("gallery_tbadplacement"));
+        m_TbAdPlacement.ResolveRef(this);
+    }
     private scrap.TbScrapElement m_TbScrapElement;
     public scrap.TbScrapElement TbScrapElement 
     {

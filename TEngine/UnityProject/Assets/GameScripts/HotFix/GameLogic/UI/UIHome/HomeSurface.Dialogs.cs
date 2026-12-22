@@ -1,3 +1,5 @@
+using Cysharp.Threading.Tasks;
+using DG.Tweening;
 using K = GameLogic.Localization.LanguageKey;
 using System;
 using System.Linq;
@@ -19,13 +21,16 @@ namespace GameLogic
         TMP_Text searchStatus;
         readonly float[] searchSeconds = { .4f, .7f, 1.2f, 2f, 3f };
         BoxReceipt opening;
-        readonly RectTransform[] lootSlots = new RectTransform[5];
-        RectTransform continueButton;
+        readonly RectTransform[] lootSlots = new RectTransform[6];
+        RectTransform continueButton, lootPanel;
         readonly PopupMotion dialogMotion = new PopupMotion();
 
         public void CloseOverlays()
         {
             HideTips();
+            var cover=panel.Find("m_PlacementCover");
+            if(cover){cover.DOKill();cover.gameObject.SetActive(false);}
+            StopDelivery();
             tipMotion.Reset();
             dialogMotion.Reset();
             opening = null;
@@ -33,8 +38,15 @@ namespace GameLogic
 
         void HideModal()
         {
+            if (opening != null && !lootPanel.gameObject.activeSelf)
+            {
+                // 从藏品详情回到原开箱面板，保留已揭晓物品、倒计时和回执。
+                modal.Find("m_DetailRoot").gameObject.SetActive(false);
+                lootPanel.gameObject.SetActive(true);
+                dialogMotion.Open(modal, lootPanel);
+                return;
+            }
             dialogMotion.Close();
-            opening=null;
         }
 
         RectTransform Dialog(string name,string heading,float height,bool close=true)
@@ -43,7 +55,7 @@ namespace GameLogic
             modal.gameObject.SetActive(true);
             HideChildren(modal);
             var shade=Pic(modal,"Shade",null,450,800,1800,3800,false,"160F0BBF");
-            shade.raycastTarget=true;
+            Bind(shade.rectTransform,HideTips);
             var p=Node(modal,name+"Root",450,823,790,height);
             HideChildren(p);
             DrawPanel(p,heading,height);
@@ -59,28 +71,109 @@ namespace GameLogic
 
         void Detail(Collectible item)
         {
-            var p=Dialog("Detail",L(K.recycle_detail),1110);
-            p.Find("m_Title").GetComponent<TMPro.TMP_Text>().font=localeFont;
             int count=Bag.Count(item.Id), level=Bag.Level(item.Id,Rules);
-            Pic(p,"Icon","col-"+item.Key,395,269,341,299);
-            Local(p,"Name",L(filters[item.Quality+1])+"   "+ItemTitle(item),395,470,666,43,Inks[item.Quality]);
-            Local(p,"Price",Format(K.recycle_price,item.Price.ToString("N0")),395,538,570,34);
-            Local(p,"Level",level==0?L(K.recycle_missing):level==3?L(K.recycle_full):Format(K.recycle_level,level),182,630,214,35);
-            Stars(p,387,630,level);
+            var p=Dialog("Detail",L(K.recycle_detail),level>0?1180:1040);
+            p.Find("m_Title").GetComponent<TMP_Text>().font=localeFont;
+            var quality=item.Quality;
+            var hero=Pic(p,"Showcase","detail-base",395,261,700,321,false,Tints[quality]).rectTransform;
+            Pic(hero,"Glow","detail-rays",350,160,320,320,false,"FFF4B7EF");
+            for(int side=0;side<2;side++)
+            {
+                var leaves=Pic(hero,"Branch"+side,"detail-branch",side==0?92:608,237,125,125,false,Inks[quality]+"65");
+                leaves.rectTransform.localScale=new Vector3(side==0?1:-1,1,1);
+            }
+            Pic(hero,"Leaf","detail-leaf",91,68,139,99,false,Inks[quality]);
+            Local(hero,"Quality",L(filters[quality+1]),91,68,99,31,"FFF8DE");
+            Local(p,"Name",ItemTitle(item),395,464,690,54);
+            Pic(p,"ValuePlate","detail-base",395,526,390,59,true,"FFE0B780");
+            Pic(p,"Coin","clay-coin",241,525,49,49);
+            Local(p,"Price",Format(K.recycle_price,item.Price.ToString("N0")),419,526,304,34);
+            Local(p,"Level",level==0?L(K.recycle_missing):level==3?L(K.recycle_full):Format(K.recycle_level,level),174,606,220,35);
+            Stars(p,395,606,level);
             int target=Rules.Thresholds[Math.Min(level,2)];
-            Local(p,"Count",Format(K.recycle_units,count+" / "+target),609,630,201,35);
-            Progress(p,90,694,610,count/(float)target);
+            Local(p,"Count",Format(K.recycle_units,count+" / "+target),616,606,220,35);
+            Progress(p,73,662,644,Mathf.Clamp01(count/(float)target));
+
+            var previews=new RectTransform[3];
+            var borders=new RectTransform[3];
+            void SelectStage(int index)
+            {
+                for(int i=0;i<3;i++)
+                {
+                    previews[i].gameObject.SetActive(i==index);
+                    borders[i].gameObject.SetActive(i==index);
+                }
+            }
             for(int i=0;i<3;i++)
             {
-                int x=180+215*i;
-                Pic(p,"Stage"+i,"collection-frame",x,862,195,197,true,i+1==level?Tints[item.Quality]:"F2DBB1");
-                float s=Mathf.Min(150f/item.W,108f/item.H);
-                var r=Node(p,"Stage"+i+"Root",x,836,item.W,item.H);
-                r.localScale=Vector3.one*s;
-                Arrange(r,item,i+1);
-                Local(p,"Cost"+i,Format(K.recycle_units,Rules.Thresholds[i]),x,921,165,28);
+                int index=i,stage=i+1,x=178+217*i;
+                previews[i]=Node(hero,"Preview"+stage+"Root",350,160,466,281);
+                DetailPieces(previews[i],item,stage);
+                var card=Pic(p,"Stage"+stage+"Root","collection-frame",x,812,205,202,true,
+                    stage==level?Tints[quality]:"F6DEB9").rectTransform;
+                borders[i]=Pic(card,"Selected","tips-selected",102,101,209,206,true).rectTransform;
+                var thumb=Node(card,"ThumbRoot",102,80,174,127);
+                DetailPieces(thumb,item,stage);
+                Local(card,"Cost",Format(K.recycle_units,Rules.Thresholds[i]),102,167,184,32);
+                Pic(card,"Check","daily-tick",184,20,45,45).gameObject.SetActive(stage==level);
+                Bind(card,()=>SelectStage(index));
             }
-            Local(p,"Source",L(item.Exclusive?K.recycle_exclusive:K.recycle_source),395,1026,620,34);
+            SelectStage(Math.Max(0,level-1));
+            Local(p,"Source",L(item.Exclusive?K.recycle_exclusive:K.recycle_source),395,969,680,33);
+            if(level==0)return;
+            var locate=Pic(p,"LocateRoot","collection-action",395,1080,386,134).rectTransform;
+            Pic(locate,"House","nav-cottage",81,61,90,86);
+            Local(locate,"Label",L(K.recycle_placement),238,62,222,40);
+            Bind(locate,()=>ShowPlacement(item,level));
+        }
+
+        void DetailPieces(RectTransform parent,Collectible item,int stage)
+        {
+            HideChildren(parent);
+            var rows=tables.TbDisplay.DataList.Where(r=>r.CollectibleId==item.Id && r.Level==stage)
+                .OrderByDescending(r=>r.Primary).ToArray();
+            var size=parent.sizeDelta;
+            for(int i=0;i<rows.Length;i++)
+            {
+                bool main=i==0;
+                float x=main ? .5f : i==1 ? .17f : .83f;
+                bool pair=rows.Length==4 && i>=2;
+                float y=main ? .5f : pair ? (i==2 ? .26f : .74f) : .56f;
+                float w=rows.Length==1 ? 1 : main ? .47f : .25f;
+                var slot=Node(parent,"Art"+i+"Root",size.x*x,size.y*y,size.x*w,size.y*(main ? 1 : pair ? .42f : .55f));
+                ShowPiece(slot,rows[i],true);
+            }
+        }
+
+        void ShowPlacement(Collectible item,int level)
+        {
+            dialogMotion.Reset();
+            Switch(0);
+            foreach(var row in tables.TbDisplay.DataList.Where(r=>r.CollectibleId==item.Id && r.Level==level))
+            {
+                var group=decor.Find("m_Display"+row.Id+"Root") as RectTransform;
+                if(!group)continue;
+                var halo=Pic(group,"Highlight","detail-rays",row.W*.5f,row.H*.5f,
+                    row.W*2,row.H*2,false,"FFF182").rectTransform;
+                halo.SetAsFirstSibling();
+                halo.DOKill();
+                halo.localScale=Vector3.one;
+                halo.DOScale(1.38f,.36f).SetLoops(6,LoopType.Yoyo).SetUpdate(true)
+                    .SetLink(halo.gameObject).OnComplete(()=>halo.gameObject.SetActive(false));
+            }
+            if(opening==null)return;
+            // 开箱中暂时展示主页，点击任意处或稍候返回原箱，收下前不清除回执。
+            var cover=Node(panel,"PlacementCover",450,800,4000,6000);
+            cover.SetAsLastSibling();
+            void ReturnToBox()
+            {
+                cover.DOKill();
+                cover.gameObject.SetActive(false);
+                Switch(2);
+                HideModal();
+            }
+            Bind(cover,ReturnToBox);
+            DOVirtual.DelayedCall(2.3f,ReturnToBox).SetTarget(cover).SetLink(cover.gameObject);
         }
 
         void OpenOrders()
@@ -133,6 +226,42 @@ namespace GameLogic
             });
         }
 
+        bool summaryOverlay;
+
+        public void SetSummaryOverlay(bool visible)
+        {
+            if (visible) Switch(0);
+            summaryOverlay = visible;
+            root.GetComponent<UnityEngine.UI.Image>().enabled = !visible;
+            home.gameObject.SetActive(!visible && active == 0);
+            header.gameObject.SetActive(!visible);
+            nav.gameObject.SetActive(!visible);
+            if (visible) toast.gameObject.SetActive(false);
+        }
+
+        enum Destination { Home, Warehouse, Orders }
+
+        void FinishSummary(Destination destination)
+        {
+            if (!Bag.pendingSummary || watching) return;
+            Bag.pendingSummary = false;
+            Bag.lastBoxCount = 0;
+            if (Bag.bonusCoins > 0) GameFeedback.Coins();
+            Save?.Invoke();
+            if (summaryOverlay)
+            {
+                GameManager.Instance.EndRound();
+                SetSummaryOverlay(false);
+            }
+            Switch(destination == Destination.Warehouse ? 2 : 0);
+            if (destination == Destination.Orders)
+            {
+                selected = Bag.lastOrder;
+                ShowOrders();
+            }
+            else HideModal();
+        }
+
         public void ShowPending()
         {
             CloseOverlays();
@@ -144,65 +273,64 @@ namespace GameLogic
             }
             if(Bag.pendingSummary)
             {
-                var p=Dialog("Summary","订单完成",827,false);
-                Text(p,"Wins","累计完成 "+Bag.wins+" 单",395,169,590,42);
                 int n=Math.Min(Bag.lastBoxCount,Bag.boxes.Count);
+                float height=n>0?970:730;
+                var p=Dialog("Summary",L(K.ad_summary),height,false);
+                Local(p,"Wins",Format(K.ad_wins,Bag.wins),395,169,590,42);
                 var stacks=Bag.boxes.Skip(Bag.boxes.Count-n).GroupBy(id=>id).OrderBy(b=>b.Key).ToArray();
                 for(int i=0;i<stacks.Length;i++)
                 {
                     int id=stacks[i].Key;
                     float x=395+236*(i-(stacks.Length-1)*.5f);
                     Pic(p,"Box"+i,BoxIcon(id),x,341,171,172);
-                    Text(p,"Name"+i,BoxName(tables.TbBox.Get(id))+" ×"+stacks[i].Count(),x,480,222,31);
+                    Local(p,"Name"+i,L(adBoxes[id-1])+" ×"+stacks[i].Count(),x,480,222,31);
                 }
-                if(n==0)Text(p,"NoBox","本单未发现箱子",395,350,626,38);
-                int next=Rules.Cycle-Bag.wins%Rules.Cycle;
-                string hint=Bag.bonusCoins>0?"额外金币 +"+Bag.bonusCoins:
-                    "再完成 "+next+" 单可得幸运保险箱";
-                Text(p,"Bonus",hint,395,568,677,34);
-                Btn(p,"Confirm",n>0?"已入仓库，返回主页":"返回主页",395,706,490,117,()=>
+                if(n==0)Local(p,"NoBox",L(K.ad_no_box),395,278,626,38);
+
+                if (n > 0)
                 {
-                    Bag.pendingSummary=false;
-                    if (Bag.bonusCoins > 0) GameFeedback.Coins();
-                    Bag.lastBoxCount=0;
-                    Save?.Invoke();
-                    HideModal();
-                    Switch(0);
-                    RefreshHome();
-                });
+                    Local(p,"Stock",L(K.ad_stored),395,556,650,35,"508135");
+                    var homeButton = Node(p,"SummaryHomeRoot",695,103,160,144);
+                    Pic(homeButton,"House","nav-cottage",80,46,88,84);
+                    Local(homeButton,"Label",L(K.back_home_btn),80,111,154,30);
+                    Bind(homeButton,()=>FinishSummary(Destination.Home));
+                }
+                DrawOrderOffer(p,n>0?674:418);
+                var left=Btn(p,"Confirm",n>0?L(K.ad_to_stock):L(K.back_home_btn),213,height-136,329,120,
+                    ()=>FinishSummary(n>0?Destination.Warehouse:Destination.Home));
+                left.GetComponentInChildren<TMP_Text>().font=localeFont;
+                var nextOrder=Btn(p,"NextOrder",L(K.ad_next),577,height-136,329,120,
+                    ()=>FinishSummary(Destination.Orders));
+                nextOrder.GetComponent<UnityEngine.UI.Image>().sprite=art["clay-green"];
             }
         }
 
-        void ReturnToWarehouse(int type)
-        {
-            Switch(2);
-            DrawWarehouse(type);
-        }
-
-        void ShowContents(BoxReceipt result)
+        void ShowContents(BoxReceipt result,bool appended=false)
         {
             opening=result;
             pop=0;
             revealed=0;
-            var p = Dialog("Loot", "开箱收获", 1400, false);
+            var p = lootPanel = Dialog("Loot", L(K.ad_loot), 1400, false);
+            Bind(p, HideTips);
             int count = result.ids.Length;
             searchStatus = Text(p, "Subtitle", "", 395, 130, 610, 38);
             int columns = tables.TbBox.Get(result.type).Maximum;
-            var layout = new RectInt[count];
-            // 最多五件 3×3 物品，六列九行可以容纳两列大件。
+            bool mystery=CanDrawExtra();
+            var layout = new RectInt[count+(mystery?1:0)];
+            // 最多六件 3×3 物品，六列九行可以容纳两列大件。
             if (!PackLoot(columns, layout))
             {
                 columns = 6;
-                for (int i = 0; i < count; i++)
+                for (int i = 0; i < layout.Length; i++)
                 {
-                    Vector2Int size = LootSize(tables.TbCollectible.Get(result.ids[i]).Key);
+                    Vector2Int size = i==count ? new Vector2Int(2,2) : LootSize(tables.TbCollectible.Get(result.ids[i]).Key);
                     layout[i] = new RectInt(i % 2 * 3, i / 2 * 3, size.x, size.y);
                 }
             }
 
             const int rows = 9;
-            const float cell = 116f;
-            var grid = Node(p, "GridRoot", 395, 699, columns * cell, rows * cell);
+            const float cell = 108f;
+            var grid = Node(p, "GridRoot", 395, 664, columns * cell, rows * cell);
             HideChildren(grid);
             for (int y = 0; y < rows; y++)
             for (int x = 0; x < columns; x++)
@@ -216,6 +344,8 @@ namespace GameLogic
                 var slot = Node(grid, "Drop" + i + "Root", area.center.x * cell, area.center.y * cell,
                     area.width * cell - 3, area.height * cell - 3);
                 lootSlots[i] = slot;
+                // 复用槽位时先清除上一箱的点击事件，未知物品不能提前查看。
+                Bind(slot, HideTips);
                 slot.SetAsLastSibling();
                 slot.localScale = Vector3.one;
                 HideChildren(slot);
@@ -223,9 +353,20 @@ namespace GameLogic
                 Pic(slot, "Frame", "collection-frame", size.x / 2, size.y / 2, size.x, size.y, true, "A69D94");
                 Text(slot, "Unknown", "?", size.x / 2, size.y / 2, size.x, 76, "FFF1D6");
             }
-            continueButton=Btn(p,"Continue","全部揭晓",395,1305,433,120,()=>
+            if(mystery)
             {
-                if(opening==null)return;
+                var area=layout[count];
+                var tile=Pic(grid,"Mystery","collection-frame",area.center.x*cell,area.center.y*cell,
+                    area.width*cell-3,area.height*cell-3,true,"FFDC86").rectTransform;
+                tile.SetAsLastSibling();
+                Pic(tile,"Light","detail-rays",106,106,208,208);
+                Text(tile,"Question","?",106,106,165,119,"D77B12");
+                tile.gameObject.SetActive(false);
+            }
+            continueButton=Btn(p,"Continue",L(K.ad_all),395,1305,433,120,()=>
+            {
+                if(opening==null || watching)return;
+                HideTips();
                 if(revealed<count)
                 {
                     // 跳过只反馈本次未揭晓的最高品质，不逐件重启搜寻。
@@ -237,13 +378,11 @@ namespace GameLogic
                     return;
                 }
                 var completed=opening;
-                if (completed.converted != null && completed.converted.Any(value => value > 0))
-                    GameFeedback.Coins();
                 opening=null;
                 Bag.receipt=null;
                 Save?.Invoke();
                 RefreshHome();
-                dialogMotion.Close(() => ShowHighlights(completed));
+                dialogMotion.Close(() => Deliver(completed));
             });
             // 与格子共用网格顶部锚点，搜寻过程中只移动镜头，不跟随格子隐藏或缩放。
             searchLens = Node(grid, "SearchRoot", 0, 0, 72, 72);
@@ -252,61 +391,8 @@ namespace GameLogic
             var outline = Component<UnityEngine.UI.Outline>(searchLens);
             outline.effectColor = new Color32(72, 43, 26, 235);
             outline.effectDistance = new Vector2(2, -2);
+            if(appended)while(revealed<count-1)RevealItem(true);
             BeginSearch();
-        }
-
-        // 同件藏品在一箱里跨过多个等级时，只展示最终形态。
-        void ShowHighlights(BoxReceipt receipt)
-        {
-            var ids=receipt.ids.Distinct().Where(id=>
-            {
-                int before=receipt.previous[Array.IndexOf(receipt.ids,id)];
-                return before < Rules.Thresholds.Last() &&
-                    (tables.TbCollectible.Get(id).Quality>=3 ||
-                    (before>0 && Bag.Level(id,Rules)>Rules.Thresholds.Count(n=>n<=before)));
-            }).OrderByDescending(id=>tables.TbCollectible.Get(id).Quality).ToArray();
-            if(ids.Length==0){ReturnToWarehouse(receipt.type);return;}
-            void Show(int index)
-            {
-                var item=tables.TbCollectible.Get(ids[index]);
-                int level=Bag.Level(item.Id,Rules);
-                int before=receipt.previous[Array.IndexOf(receipt.ids,item.Id)];
-                int old=Rules.Thresholds.Count(n=>n<=before);
-                bool upgrade=old>0 && old<level;
-                if (upgrade) GameFeedback.Upgrade();
-                var p=Dialog("Highlight",upgrade?"藏品升级":"获得"+Quality[item.Quality]+"藏品",938,false);
-                Text(p,"Name",item.Title,395,181,655,53,Inks[item.Quality]);
-                if(upgrade)
-                {
-                    for(int i=0;i<2;i++)
-                    {
-                        int x=i==0?225:565;
-                        Pic(p,"Frame"+i,"collection-frame",x,423,256,295,true,i==0?"EBC99D":Tints[item.Quality]);
-                        var holder=Node(p,"Look"+i+"Root",x,399,item.W,item.H);
-                        holder.localScale=Vector3.one*Mathf.Min(207f/item.W,177f/item.H);
-                        Arrange(holder,item,i==0?old:level);
-                        var stars=Node(p,"Stars"+i+"Root",x,527,200,50);
-                        Stars(stars,100,25,i==0?old:level);
-                    }
-                    Pic(p,"Arrow","btn-arrow",395,422,72,72);
-                }
-                else
-                {
-                    Pic(p,"Item","col-"+item.Key,395,420,364,353);
-                    for(int i=0;i<6;i++)
-                        Pic(p,"Spark"+i,"col-star",395+(i%2==0?-211:211),271+i*57,35,35,false,"FFB923");
-                }
-                Text(p,"Status",upgrade?"木架已更新":"收藏估值  "+item.Price.ToString("N0"),395,672,592,37);
-                Btn(p,"Collect",index+1<ids.Length?"下一个":"收下藏品",395,808,433,119,()=>
-                {
-                    dialogMotion.Close(() =>
-                    {
-                        if(index+1<ids.Length) Show(index+1);
-                        else ReturnToWarehouse(receipt.type);
-                    });
-                });
-            }
-            Show(0);
         }
 
         // 物品外形决定占格，品质只影响底色和搜寻时间。
@@ -325,7 +411,7 @@ namespace GameLogic
             int cursor = 0;
             for (int i = 0; i < layout.Length; i++)
             {
-                Vector2Int size = LootSize(tables.TbCollectible.Get(opening.ids[i]).Key);
+                Vector2Int size = i==opening.ids.Length ? new Vector2Int(2,2) : LootSize(tables.TbCollectible.Get(opening.ids[i]).Key);
                 bool placed = false;
                 while (cursor < columns * 9)
                 {
@@ -350,7 +436,7 @@ namespace GameLogic
             var slot = lootSlots[revealed];
             slot.Find("m_Unknown").gameObject.SetActive(false);
             slot.Find("m_Frame").GetComponent<UnityEngine.UI.Image>().color = ColorOf("696563");
-            searchStatus.text = $"正在搜寻  {revealed + 1}/{opening.ids.Length}";
+            searchStatus.text = Format(K.ad_looking,revealed+1,opening.ids.Length);
             searchDuration = searchSeconds[tables.TbCollectible.Get(opening.ids[revealed]).Quality];
             revealTime = searchDuration;
             nextRustle = .16f;
@@ -361,7 +447,7 @@ namespace GameLogic
         float pop, nextRustle;
         void TickReveal()
         {
-            if (opening == null || dialogMotion.Entering) return;
+            if (opening == null || !lootPanel.gameObject.activeSelf || dialogMotion.Entering) return;
             if (pop > 0)
             {
                 pop = Mathf.Max(0, pop - Time.unscaledDeltaTime);
@@ -392,6 +478,8 @@ namespace GameLogic
             var item = tables.TbCollectible.Get(opening.ids[revealed]);
             var slot = lootSlots[revealed++];
             Vector2 size = slot.sizeDelta;
+            slot.Find("m_Unknown").gameObject.SetActive(false);
+            Bind(slot, () => ShowCollectibleTip(slot, item));
             slot.Find("m_Frame").GetComponent<UnityEngine.UI.Image>().color = ColorOf(Tints[item.Quality]);
             Pic(slot, "Icon", "col-" + item.Key, size.x / 2, size.y / 2, size.x * .82f, size.y * .82f);
             pop = .22f;
@@ -402,8 +490,8 @@ namespace GameLogic
             else
             {
                 searchLens.gameObject.SetActive(false);
-                searchStatus.text = $"获得 {revealed} 件藏品";
-                Text(continueButton, "Label", "收下藏品", 216, 53, 390, 44);
+                searchStatus.text = Format(K.ad_found,revealed);
+                DrawLootActions();
             }
             return item.Quality;
         }

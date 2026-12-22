@@ -1,5 +1,4 @@
 using System;
-using GameLogic.GamePlay.CorePlay;
 
 namespace GameLogic.Data
 {
@@ -13,7 +12,7 @@ namespace GameLogic.Data
         public int tipCount;
         public int resetCount;
         public int nextCount;
-        // 与自然上限的差额，负数表示奖励溢出。旧档没有时间戳时从首次登录开始计时。
+        // 与自然上限的差额，负数表示奖励溢出。
         public int spentEnergy;
         public long nextEnergyAt;
     }
@@ -26,10 +25,8 @@ namespace GameLogic.Data
     public class GameCacheData
     {
         public CollectionData collection;
-        public bool firstLevelGuideCompleted;
-        public string biAllLevelsCompletedVersion;
-        // ===== 关卡缓存 =====
-        public CorePlaySaveData corePlaySaveData;
+        [NonSerialized] public bool firstLevelGuideCompleted;
+        [NonSerialized] public string biAllLevelsCompletedVersion;
 
         // ===== 设置缓存 =====
         public GameSettingsData gameSettingsData;
@@ -45,8 +42,6 @@ namespace GameLogic.Data
         {
             collection ??= new CollectionData();
             collection.Initialize();
-            if (corePlaySaveData == null)
-                corePlaySaveData = new CorePlaySaveData();
 
             if (gameSettingsData == null)
                 gameSettingsData = new GameSettingsData();

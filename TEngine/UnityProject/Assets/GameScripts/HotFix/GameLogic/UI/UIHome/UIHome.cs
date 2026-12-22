@@ -32,7 +32,7 @@ namespace GameLogic
         }
 
         // 主页和局内共用激励广告位，旧页必须在新页进入前释放，不能等淡出结束。
-        void ExitAds()
+        internal void ExitAds()
         {
             if (adSlots == null) return;
             AdSystem.ExitPage(adSlots);
@@ -73,6 +73,7 @@ namespace GameLogic
     [Window(UILayer.UI, location:"UIHome")]
     class UIHome : ClayPage
     {
+        internal enum Overlay { OrderSummary }
         HomeSurface _surface;
 
 
@@ -97,8 +98,11 @@ namespace GameLogic
         {
             base.OnRefresh();
             GameEvent.Send(EventDefine.Event_UITopUpdate,new UITopData(showCoin:false,showBack:false));
-            EnterAds(AdIds.Tip, AdIds.DoubleReward);
+            EnterAds(_surface.PageAds());
             energyBar.Tick(true);
+            bool overlay = UserDatas is { Length: > 0 } && UserDatas[0] is Overlay.OrderSummary
+                && GameManager.Instance.Collection.pendingSummary;
+            _surface.SetSummaryOverlay(overlay);
             _surface.RefreshHome();
             if (UserDatas is { Length: > 0 } && UserDatas[0] is true && !GameManager.Instance.Collection.HasRewards)
                 _surface.ShowOrders();
@@ -131,6 +135,7 @@ namespace GameLogic
 
         protected override void OnClose()
         {
+            _surface?.ReleaseDisplay();
             if (gameObject) _surface.CloseOverlays();
             base.OnClose();
         }

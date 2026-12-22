@@ -25,6 +25,7 @@ namespace GameLogic.Data
     {
         public int type;
         public int[] ids, previous, converted;
+        public bool extraDraw;
     }
 
     // 按本地自然日结算。签到周期跨日保留，任务和领取记录每天独立。
@@ -32,6 +33,18 @@ namespace GameLogic.Data
     public sealed class DailyProgress
     {
         public long day, lastSign;
+        public int[] adUses = Array.Empty<int>();
+        public int Remaining(AdPlacement ad)
+        {
+            if(!ad.Enabled || string.IsNullOrWhiteSpace(ad.AdId))return 0;
+            if(ad.DailyLimit<0)return int.MaxValue;
+            return Math.Max(0,ad.DailyLimit-(ad.Id<adUses.Length?adUses[ad.Id]:0));
+        }
+        public void Record(AdPlacement ad)
+        {
+            if(adUses.Length<=ad.Id)Array.Resize(ref adUses,ad.Id+1);
+            adUses[ad.Id]++;
+        }
         public int nextSign, orders, matches, recycled, opened, claimed;
         public static readonly int[] Goals = { 1, 30, 100, 1, 3 };
         public const int FinalReward = 5;
@@ -40,6 +53,7 @@ namespace GameLogic.Data
         {
             if (now.Date.Ticks <= day) return false;
             day = now.Date.Ticks;
+            adUses = Array.Empty<int>();
             orders = matches = recycled = opened = claimed = 0;
             return true;
         }
@@ -77,9 +91,9 @@ namespace GameLogic.Data
         // 配置 ID 是稳定的存档键，零号保留。
         public int[] counts = Array.Empty<int>();
         public int activeOrder, wins, goldDry, redDry, bonusCoins;
-        public bool pendingSummary, unreadBoxes;
+        public bool pendingSummary, unreadBoxes, bonusCoinsClaimed;
         // boxes 是永久库存，末尾新增的部分才属于本单结算。
-        public int lastBoxCount;
+        public int lastBoxCount, lastOrder;
         public bool warehouseInitialized;
         public OrderSnapshot board;
         public List<int> boxes = new List<int>();
@@ -112,6 +126,7 @@ namespace GameLogic.Data
             boxes.AddRange(pickedBoxes);
             var bonus = tables.TbMilestone.GetOrDefault(wins % rule.Cycle + 1);
             bonusCoins = bonus?.Coins ?? 0;
+            bonusCoinsClaimed = false;
             if (bonus != null && bonus.Box > 0) boxes.Add(bonus.Box);
             lastBoxCount = boxes.Count - before;
             unreadBoxes |= lastBoxCount > 0;
@@ -120,6 +135,7 @@ namespace GameLogic.Data
             daily.ResetIfNeeded(DateTime.Now);
             daily.orders++;
             board = null;
+            lastOrder = activeOrder;
             activeOrder = 0;
             pendingSummary = true;
             return true;
@@ -142,6 +158,46 @@ namespace GameLogic.Data
             if (roll < red + gold) return 3;
             int low = rng.Next(p[0] + p[1] + p[2]);
             return low < p[0] ? 0 : low < p[0]+p[1] ? 1 : 2;
+        }
+
+        public void AppendDraw(Tables tables,GamePropData wallet,Random rng)
+        {
+            if(!HasReceipt || receipt.extraDraw)return;
+            var result=receipt;
+            var box=tables.TbBox.Get(result.type);
+            var rule=tables.TbRule.Get(1);
+            int grade=Roll(box,rule,false,rng);
+            var pool=tables.TbCollectible.DataList.Where(o=>o.Quality==grade && (!o.Exclusive || box.Id!=1)).ToList();
+            int Weight(Collectible item)=>Count(item.Id)>=rule.Thresholds.Last()?rule.FullWeight:100;
+            int ticket=rng.Next(pool.Sum(Weight));
+            int id=pool.First(o=>(ticket-=Weight(o))<0).Id;
+            int n=result.ids.Length;
+            Array.Resize(ref result.ids,n+1);
+            Array.Resize(ref result.previous,n+1);
+            Array.Resize(ref result.converted,n+1);
+            result.ids[n]=id;
+            GrantItems(tables,wallet,result,n);
+            result.extraDraw=true;
+        }
+
+        void GrantItems(Tables tables,GamePropData wallet,BoxReceipt result,int first)
+        {
+            var rule=tables.TbRule.Get(1);
+            int cap=rule.Thresholds.Last();
+            int largest = result.ids.Max();
+            if (counts.Length <= largest) Array.Resize(ref counts, largest + 1);
+            for (int i = first; i < result.ids.Length; i++)
+            {
+                int id = result.ids[i];
+                result.previous[i] = counts[id];
+                if (counts[id] < cap) counts[id]++;
+                else
+                {
+                    int value = tables.TbCollectible.Get(id).Price;
+                    result.converted[i] = Math.Max(1, (value * rule.Exchange + 50) / 100);
+                    wallet.coinCount += result.converted[i];
+                }
+            }
         }
 
         public BoxReceipt OpenBox(int idToOpen, Tables tables, GamePropData wallet, Random rng)
@@ -167,20 +223,7 @@ namespace GameLogic.Data
                 int ticket = rng.Next(pool.Sum(Weight));
                 result.ids[i] = pool.First(o => (ticket -= Weight(o)) < 0).Id;
             }
-            int largest = result.ids.Max();
-            if (counts.Length <= largest) Array.Resize(ref counts, largest + 1);
-            for (int i = 0; i < n; i++)
-            {
-                int id = result.ids[i];
-                result.previous[i] = counts[id];
-                if (counts[id] < cap) counts[id]++;
-                else
-                {
-                    int value = tables.TbCollectible.Get(id).Price;
-                    result.converted[i] = Math.Max(1, (value * rule.Exchange + 50) / 100);
-                    wallet.coinCount += result.converted[i];
-                }
-            }
+            GrantItems(tables,wallet,result,0);
             if (box.Id != 1)
             {
                 goldDry = grades[n-1] >= 3 ? 0 : goldDry + 1;

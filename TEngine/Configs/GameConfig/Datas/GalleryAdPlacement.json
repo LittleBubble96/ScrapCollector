@@ -1,0 +1,72 @@
+[
+  {
+    "id": 1,
+    "key": "order_coins",
+    "adId": "adunit-9f242262b8ba02e1",
+    "enabled": true,
+    "dailyLimit": -1,
+    "reward": "coins",
+    "boxId": 0,
+    "amount": 1
+  },
+  {
+    "id": 2,
+    "key": "order_parcel",
+    "adId": "adunit-9f242262b8ba02e1",
+    "enabled": true,
+    "dailyLimit": 3,
+    "reward": "box",
+    "boxId": 1,
+    "amount": 1
+  },
+  {
+    "id": 3,
+    "key": "extra_draw",
+    "adId": "adunit-9f242262b8ba02e1",
+    "enabled": true,
+    "dailyLimit": 3,
+    "reward": "draw",
+    "boxId": 0,
+    "amount": 1
+  },
+  {
+    "id": 4,
+    "key": "shop_parcel",
+    "adId": "adunit-9f242262b8ba02e1",
+    "enabled": true,
+    "dailyLimit": 5,
+    "reward": "box",
+    "boxId": 1,
+    "amount": 1
+  },
+  {
+    "id": 5,
+    "key": "shop_small",
+    "adId": "adunit-9f242262b8ba02e1",
+    "enabled": true,
+    "dailyLimit": 2,
+    "reward": "box",
+    "boxId": 2,
+    "amount": 1
+  },
+  {
+    "id": 6,
+    "key": "shop_large",
+    "adId": "adunit-9f242262b8ba02e1",
+    "enabled": true,
+    "dailyLimit": 1,
+    "reward": "box",
+    "boxId": 3,
+    "amount": 1
+  },
+  {
+    "id": 7,
+    "key": "energy",
+    "adId": "adunit-8b8635d5a8f2d6ae",
+    "enabled": true,
+    "dailyLimit": 5,
+    "reward": "energy",
+    "boxId": 0,
+    "amount": 1
+  }
+]

@@ -84,6 +84,36 @@ namespace GameLogic.GamePlay.CorePlay
 
         // ================ 关卡加载 ================
 
+        public bool BeginOrder(CollectionData archive, string entry)
+        {
+            var tables = ConfigSystem.Instance.Tables;
+            var spec = tables.TbOrder.GetOrDefault(archive.activeOrder);
+            if (spec == null) return false;
+
+            bool resume = entry == "resume";
+            if (resume && !(archive.board?.elements?.Length > 0)) return false;
+            var round = resume ? new ScrapRound(archive.board)
+                : new ScrapRound(spec, tables, UnityEngine.Random.Range(0, int.MaxValue));
+            if (!resume)
+            {
+                round.RollContainers(spec, tables);
+                // 贴图异步加载前先锁定本单掉落。
+                archive.board = round.Snapshot(null);
+            }
+
+            _currentLevelId = archive.activeOrder;
+            _currentLevelData = null;
+            _selectedStrokeIndices.Clear();
+            _foundAnswerIndices.Clear();
+            _completionMethod = "manual";
+            Scrap = round;
+            _isGameRunning = round.State == ScrapRoundState.Playing;
+            BiMgr.LevelStarted(_currentLevelId, spec.Title, "", entry, resume,
+                CompletedGroupCount, GetRequiredAnswerCount());
+            OnScrapRoundStarted?.Invoke(round);
+            return true;
+        }
+
         public bool BeginLevel(int levelId, CorePlayRestore restore, string entry)
         {
             return LoadLevelInternal(levelId, restore, entry);
@@ -146,27 +176,6 @@ namespace GameLogic.GamePlay.CorePlay
 
             restore.SelectLevel(levelId);
             var tables = ConfigSystem.Instance.Tables;
-            var archive = GameManager.Instance.CacheManager.CacheData.collection;
-            if (archive.activeOrder > 0)
-            {
-                var spec = tables.TbOrder.Get(archive.activeOrder);
-                var saved = archive.board;
-                Scrap = saved?.elements != null && saved.elements.Length > 0 && entry != "retry"
-                    ? new ScrapRound(saved)
-                    : new ScrapRound(spec, tables, UnityEngine.Random.Range(0, int.MaxValue));
-                if (Scrap.SavedLayout?.containersRolled != true)
-                {
-                    Scrap.RollContainers(spec,tables);
-                    // 在异步加载贴图之前锁定本单掉落，即使退出也不重抽。
-                    archive.board = Scrap.Snapshot(Scrap.SavedLayout?.poses);
-                }
-                _foundAnswerIndices.Clear();
-                _isGameRunning = Scrap.State == ScrapRoundState.Playing;
-                BiMgr.LevelStarted(levelId, spec.Title, levelData.baseCharacter, entry,
-                    Scrap.SavedLayout != null, CompletedGroupCount, GetRequiredAnswerCount());
-                OnScrapRoundStarted?.Invoke(Scrap);
-                return true;
-            }
             // 表里可覆盖单个订单，未配置的订单沿用首单难度。
             var order = tables.TbScrapLevel.GetOrDefault(levelId) ?? tables.TbScrapLevel.GetOrDefault(1);
             if (order != null)

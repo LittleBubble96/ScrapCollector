@@ -1,141 +1,67 @@
-using System.IO;
 using GameLogic.GamePlay.CorePlay;
 using TEngine;
 using UnityEngine;
-using WeChatWASM;
 
 namespace GameLogic.Data
 {
-    /// <summary>
-    /// 通用游戏缓存管理器 —— JSON 本地存储
-    /// 统一管理关卡缓存、设置缓存、道具缓存。
-    ///
-    /// 使用示例：
-    ///   var cache = new GameCacheManager();
-    ///   cache.Load();
-    ///   cache.GameSettings.language = "zh";                   // 改设置
-    ///   cache.CorePlayRestore.SelectLevel(3);                 // 改关卡
-    ///   cache.CacheData.gamePropData.tipCount = 5;            // 改道具
-    ///   cache.Save();   // 一次性保存全部
-    /// </summary>
+    // Demo 独立存档。订单、棋盘和结算都以 collection 为准。
     public class GameCacheManager
     {
-        private const string LegacyLevelSaveFile = "coreplay_save.json";
-
-        /// <summary>缓存数据容器</summary>
         public GameCacheData CacheData { get; private set; }
+        // 旧选关界面只使用会话内状态。
+        public CorePlayRestore CorePlayRestore { get; } = new CorePlayRestore();
 
-        /// <summary>关卡缓存操作</summary>
-        public CorePlayRestore CorePlayRestore { get; private set; }
-        
-        private IReadCacheFileSystem _readCacheFileSystem;
-
-        public GameCacheManager()
-        {
-            CacheData = new GameCacheData();
-            CorePlayRestore = new CorePlayRestore();
-            _readCacheFileSystem = GenerateFileSystem();
-        }
-
-        private IReadCacheFileSystem GenerateFileSystem()
-        {
 #if UNITY_EDITOR
-            return new WindowReadCacheFileSystem();
+        private readonly IReadCacheFileSystem _storage = new WindowReadCacheFileSystem();
 #else
-            return new WeChatReadCacheFileSystem();
+        private readonly IReadCacheFileSystem _storage = new WeChatReadCacheFileSystem();
 #endif
-        }
-        
 
-        /// <summary>
-        /// 保存全部缓存到本地 JSON 文件。
-        /// 调用前确保各子缓存已填充到 CacheData 中。
-        /// </summary>
-        public void Save()
+        public GameCacheManager() => Initialize(new GameCacheData());
+
+        private void Initialize(GameCacheData data)
         {
-            // 将 CorePlayRestore 数据同步到 CacheData
-            CacheData.corePlaySaveData = CorePlayRestore.SaveData;
-
-            try
-            {
-                string json = JsonUtility.ToJson(CacheData, true);
-                _readCacheFileSystem?.WriteCache(json);
-            }
-            catch (System.Exception e)
-            {
-                Log.Error($"[GameCache] 保存失败: {e.Message}");
-            }
+            data.InitAll();
+            CacheData = data;
+            CorePlayRestore.InitOrResetData();
         }
 
-        /// <summary>只更新内存计数，随原有存档流程保存。</summary>
-        public int RecordLevelEntry() => CorePlayRestore.RecordLevelEntry();
-
-        /// <summary>
-        /// 从本地 JSON 文件加载全部缓存。
-        /// 如果文件不存在或加载失败，自动初始化所有子缓存。
-        /// </summary>
         public void Load()
         {
             try
             {
-                string cacheJson = _readCacheFileSystem?.ReadCache();
-                bool legacy = string.IsNullOrEmpty(cacheJson);
-                if (legacy)
+                string json = _storage.ReadCache();
+                if (!string.IsNullOrWhiteSpace(json))
                 {
-                    InitAll();
-                    string path = Path.Combine(Application.persistentDataPath, LegacyLevelSaveFile);
-                    if (!File.Exists(path)) return;
-                    CacheData.corePlaySaveData = JsonUtility.FromJson<CorePlaySaveData>(File.ReadAllText(path));
+                    Initialize(JsonUtility.FromJson<GameCacheData>(json));
+                    return;
                 }
-                else
-                {
-                    CacheData = JsonUtility.FromJson<GameCacheData>(cacheJson) ?? new GameCacheData();
-                }
-                CacheData.InitAll();
-
-                // JsonUtility 可能将 JSON null 反序列化为默认空实例，需做有效性校验
-                ValidateCachedLevelData();
-
-                int savedUnlock = CacheData.corePlaySaveData?.unlockedLevelId ?? 0;
-                CorePlayRestore.LoadFromData(CacheData.corePlaySaveData);
-                if (legacy || savedUnlock != CorePlayRestore.UnlockedLevelId) Save();
-                Log.Info($"[GameCache] 缓存已加载: 关卡ID={CacheData.corePlaySaveData?.currentLevelId}");
             }
             catch (System.Exception e)
             {
-                Log.Error($"[GameCache] 加载失败: {e.Message}");
-                InitAll();
+                Log.Error($"[ScrapDemo] 读取存档失败: {e.Message}");
+            }
+            Initialize(new GameCacheData());
+        }
+
+        public void Save()
+        {
+            try
+            {
+                _storage.WriteCache(JsonUtility.ToJson(CacheData));
+            }
+            catch (System.Exception e)
+            {
+                Log.Error($"[ScrapDemo] 写入存档失败: {e.Message}");
             }
         }
 
-        /// <summary>保存初始数据，覆盖已有进度。</summary>
+        public int RecordLevelEntry() => CorePlayRestore.RecordLevelEntry();
+
         public void Reset()
         {
-            InitAll();
+            Initialize(new GameCacheData());
             Save();
-        }
-
-        /// <summary>初始化所有子缓存</summary>
-        private void InitAll()
-        {
-            CacheData = new GameCacheData();
-            CacheData.InitAll();
-            CorePlayRestore.InitOrResetData();
-        }
-
-        /// <summary>
-        /// 校验缓存中的关卡数据快照有效性。
-        /// JsonUtility 反序列化时可能将 JSON null 创建为默认空实例
-        /// （baseCharacter 为空），需做二次校验并修正为 null。
-        /// </summary>
-        private void ValidateCachedLevelData()
-        {
-            var cached = CacheData?.corePlaySaveData?.cachedLevelData;
-            if (cached != null && !cached.IsValid())
-            {
-                Log.Warning("[GameCache] 检测到无效的缓存关卡数据，已重置为 null。");
-                CacheData.corePlaySaveData.cachedLevelData = null;
-            }
         }
     }
 }

@@ -55,6 +55,8 @@ namespace GameLogic
         void BuildPages(Transform library)
         {
             localeFont=library.Find("m_LocaleFont").GetComponent<TMP_Text>().font;
+            shop=Node(panel,"ShopRoot",450,800,900,1600);
+            shop.gameObject.SetActive(false);
             tasks=Node(panel,"TaskRoot",450,800,900,1600);
             tasks.gameObject.SetActive(false);
             // 三个二级页面共用背景。资源栏和底部导航始终在内容上方。
@@ -78,7 +80,7 @@ namespace GameLogic
             // 底板独立于可滚动内容，下边一直延伸到导航背后。
             Place(sheet,450,190+height*.5f,824,height);
             float offset=Mathf.Min(extra*.55f,150);
-            foreach(var p in new[]{album,warehouse,tasks,pageBase})
+            foreach(var p in new[]{album,warehouse,tasks,pageBase,shop})
                 p.anchoredPosition=new Vector2(0,-800+offset);
             // 长屏把额外高度分配给行间距，不拉长格子、图标和字体。
             rowSpace=Mathf.Min(360,extra+offset);
@@ -117,11 +119,12 @@ namespace GameLogic
             if(active==1) DrawTasks();
             if(active==2) DrawWarehouse();
             if(active==3) DrawAlbum();
+            if(active==4) DrawShop();
         }
 
-        void PageTitle(RectTransform p,string icon,string value)
+        void PageTitle(RectTransform p,string icon,string value,float y=188)
         {
-            var bar=Pic(p,"PageHeading","daily-stitched",450,188,830,112,true,"13725A").rectTransform;
+            var bar=Pic(p,"PageHeading","daily-stitched",450,y,830,112,true,"13725A").rectTransform;
             Pic(bar,"Icon",icon,261,54,102,86);
             Local(bar,"Title",value,474,53,300,56,"FFF7D9");
         }
@@ -132,8 +135,28 @@ namespace GameLogic
             dailyDot.SetActive(Daily.CanSign || Daily.HasReward);
         }
 
+        RectTransform jackpot, prizeBox;
+        readonly RectTransform[] sparkles = new RectTransform[4];
+        bool jackpotReady, jackpotTaken, prizeReady;
+
         void TickDaily()
         {
+            if (active == 1)
+            {
+                float t = Time.unscaledTime;
+                if (signing && jackpot && !jackpotTaken)
+                {
+                    jackpot.localScale = Vector3.one * (jackpotReady ? 1 + .034f * Mathf.Sin(t*3.6f) : 1);
+                    for (int i=0;i<sparkles.Length;i++)
+                        sparkles[i].localScale = Vector3.one * (.66f + .54f * Mathf.Pow(Mathf.Max(0,Mathf.Sin(t*2.6f+i*2)),4));
+                }
+                if (!signing && prizeReady && prizeBox)
+                {
+                    float bounce = Mathf.Max(0,Mathf.Sin(t*4));
+                    prizeBox.localScale = Vector3.one * (1 + .065f*bounce);
+                    prizeBox.anchoredPosition = new Vector2(prizeBox.anchoredPosition.x,-99 + 9*bounce);
+                }
+            }
             long now=EnergySystem.Now;
             if(tick==now)return;
             tick=now;
@@ -141,7 +164,9 @@ namespace GameLogic
             {
                 RefreshDaily();
                 if(active==1) DrawTasks();
+                if(active==4) DrawShop();
             }
+            if(active==4 && displayedEnergyLeft!=EnergyVideo.Left) DrawEnergyProduct();
             if(active==1 && !signing && countdown)
                 countdown.text=Format(K.recycle_reset,(DateTime.Today.AddDays(1)-DateTime.Now).ToString(@"hh\:mm\:ss"));
         }
@@ -173,17 +198,25 @@ namespace GameLogic
             int done=Daily.Completed;
             var progress=Pic(p,"ProgressRoot","daily-paper",450,444,786,226,true,"E7EDC6").rectTransform;
             Local(progress,"Label",L(K.recycle_progress)+"  "+done+"/5",225,49,427,42);
-            Pic(progress,"Track","daily-paper",341,123,582,17,true,"D6BA90");
-            Pic(progress,"Fill","daily-paper",50+done*57,123,done*114,17,true,"77B938").gameObject.SetActive(done>0);
-            for(int i=0;i<5;i++)
-                Pic(progress,"Mark"+i,i<done?"daily-tick":"daily-paper",60+i*121,123,42,42,false,i<done?"FFFFFF":"F2D4AD");
-            var safeIcon=Pic(progress,"Safe","safe-small",687,88,151,150,false,done==5?"FFFFFF":"C3CAD4");
-            Bind(safeIcon.rectTransform,()=>ClaimTask(DailyProgress.FinalReward));
-            Local(progress,"Action",L(Daily.Taken(5)?K.recycle_got:K.recycle_claim),684,169,154,29).gameObject.SetActive(done==5);
+            const int total=DailyProgress.FinalReward;
+            const float start=52, step=127;
+            float end=start+total*step;
+            Pic(progress,"Track","daily-paper",(start+end)/2,123,end-start,17,true,"D6BA90");
+            Pic(progress,"Fill","daily-paper",start+done*step/2,123,done*step,17,true,"77B938").gameObject.SetActive(done>0);
+            for(int i=1;i<total;i++)
+                Pic(progress,"Mark"+i,i<=done?"daily-tick":"daily-paper",start+i*step,123,42,42,false,i<=done?"FFFFFF":"F2D4AD");
+            bool finalTaken=Daily.Taken(total);
+            prizeReady=done==total && !finalTaken;
+            Pic(progress,"Halo","daily-paper",end,95,166,141,true,"FFE593").gameObject.SetActive(prizeReady);
+            prizeBox=Pic(progress,"Safe","safe-small",end,99,145,133,false,done==total?"FFFFFF":"A6B1B7").rectTransform;
+            prizeBox.localScale=Vector3.one;
+            Bind(prizeBox,()=>ClaimTask(total));
+            Pic(progress,"Claimed","daily-tick",end+53,48,46,46).gameObject.SetActive(finalTaken);
+            Local(progress,"Action",L(finalTaken?K.recycle_got:K.recycle_claim),end,184,154,29).gameObject.SetActive(done==total);
             countdown=Local(progress,"Time","",282,190,505,28);
             tick=-1;
             TickDaily();
-            rewardOrigins[DailyProgress.FinalReward]=safeIcon.rectTransform;
+            rewardOrigins[total]=prizeBox;
             for(int i=0;i<objectives.Length;i++)
             {
                 int index=i, value=Daily.Progress(i), goal=DailyProgress.Goals[i];
@@ -212,6 +245,26 @@ namespace GameLogic
             }
         }
 
+        void DrawJackpot(RectTransform card, bool today, bool taken)
+        {
+            jackpotReady=today;
+            jackpotTaken=taken;
+            card.GetComponent<UnityEngine.UI.Image>().color=ColorOf(taken?"D4AE6E":"E68A20");
+            Pic(card,"Rim","daily-paper",386,116,760,221,true,taken?"F0D5A3":"FFF4A5");
+            Pic(card,"Gold","daily-paper",386,117,750,211,true,taken?"ECD19D":"FFCB50");
+            var light=Node(card,"Sunburst",190,117,350,210);
+            Component<PrizeGlow>(light).raycastTarget=false;
+            light.gameObject.SetActive(!taken);
+            for(int j=0;j<sparkles.Length;j++)
+            {
+                var (x,y)=j switch { 0=>(57,67), 1=>(322,158), 2=>(63,181), _=>(686,148) };
+                sparkles[j]=Pic(card,"Spark"+j,"col-star",x,y,j%2==0?38:28,38,false,"FFF4AA").rectTransform;
+                sparkles[j].gameObject.SetActive(!taken);
+            }
+            Pic(card,"Ribbon","daily-stitched",517,42,236,61,true,taken?"B47943":"CE4C22");
+            Local(card,"Jackpot","七日大奖",517,41,217,36,"FFF9D6");
+        }
+
         void DrawCalendar(RectTransform p)
         {
             Local(p,"Note",L(K.recycle_keep),450,345,750,38);
@@ -222,9 +275,20 @@ namespace GameLogic
                 var gift=weekly[i];
                 var card=Pic(p,"Day"+i,"daily-paper",last?450:190+i%3*260,last?1050:522+i/3*258,
                     last?772:244,235,true,today?"FFE49A":"FCE8C7").rectTransform;
-                Local(card,"Day",Format(K.recycle_day,i+1),last?500:114,last?82:35,last?380:178,last?50:35);
-                checkInOrigins[i]=Pic(card,"Icon",Icon(gift.kind),last?195:121,116,last?225:138,last?199:115).rectTransform;
-                Local(card,"Amount",(last?L(K.recycle_large)+" ":"")+"×"+gift.count,last?505:122,last?155:198,last?417:208,36);
+                if(last) DrawJackpot(card,today,i<marked);
+                Local(card,"Day",Format(K.recycle_day,i+1),last?517:114,last?111:35,last?380:178,last?46:35);
+                var icon=Pic(card,"Icon",Icon(gift.kind),last?190:121,116,last?259:138,last?211:115);
+                checkInOrigins[i]=icon.rectTransform;
+                if(last)
+                {
+                    jackpot=icon.rectTransform;
+                    jackpot.localScale=Vector3.one;
+                    icon.color=i<marked?ColorOf("D7C6AB"):Color.white;
+                    var shadow=Component<UnityEngine.UI.Shadow>(jackpot);
+                    shadow.effectColor=ColorOf("64310055");
+                    shadow.effectDistance=new Vector2(3,-6);
+                }
+                Local(card,"Amount",(last?L(K.recycle_large)+" ":"")+"×"+gift.count,last?517:122,last?174:198,last?417:208,36);
                 Pic(card,"Tick","daily-tick",last?732:212,32,42,42).gameObject.SetActive(i<marked);
             }
             var normal=Pic(p,"Normal","clay-green",250,1265,367,105,true).rectTransform;

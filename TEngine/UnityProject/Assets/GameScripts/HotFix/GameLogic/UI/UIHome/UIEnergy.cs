@@ -75,13 +75,54 @@ namespace GameLogic
         }
     }
 
+    // 商店、主页和局内弹窗都通过同一个入口发放体力并保存次数。
+    internal static class EnergyVideo
+    {
+        internal static GameConfig.gallery.AdPlacement Offer => ConfigSystem.Instance.Tables.TbAdPlacement.DataList.Find(ad => ad.Key == "energy");
+        internal static int Reward => EnergySystem.Rules.EnergyAdReward * Offer.Amount;
+        internal static int Left
+        {
+            get
+            {
+                var daily = GameManager.Instance.Collection.daily;
+                daily.ResetIfNeeded(DateTime.Now);
+                return daily.Remaining(Offer);
+            }
+        }
+
+        static bool busy;
+        internal enum Result { Granted, Loading, Canceled, Unavailable }
+        internal static async UniTask<Result> Watch(Func<bool> valid)
+        {
+            if (busy || Left <= 0) return Result.Unavailable;
+            var owner = GameManager.Instance.Collection;
+            string id = Offer.AdId;
+            if (!AdSystem.IsAdAvailable(id))
+            {
+                AdSystem.Preload(id);
+                return Result.Loading;
+            }
+            busy = true;
+            try
+            {
+                if (!await AdSystem.ShowRewardedAdAsync(id)) return Result.Canceled;
+                if (!valid() || owner != GameManager.Instance.Collection || Left <= 0 ||
+                    Reward <= 0 || !EnergySystem.Change(Reward, publish:false)) return Result.Unavailable;
+                owner.daily.Record(Offer);
+                EnergySystem.Publish();
+                return Result.Granted;
+            }
+            finally { busy = false; }
+        }
+    }
+
     internal sealed class EnergySurface : ClaySurface
     {
         readonly PopupMotion popup = new PopupMotion();
         readonly RectTransform overlay, card, hero, bolt;
         RectTransform target;
         readonly Action hide;
-        readonly TMPro.TMP_Text balance, next, feedback;
+        readonly TMPro.TMP_Text balance, next, feedback, claimLabel;
         readonly UnityEngine.UI.Button buy, claim;
         System.IDisposable inputLock;
         Sequence flight;
@@ -120,7 +161,8 @@ namespace GameLogic
             buy = Choice("Buy","collection-action","clay-coin",207,
                 $"{rules.EnergyCoinCost}金币 +{rules.EnergyCoinReward}体力",Brown,Buy);
             claim = Choice("Claim","clay-green","clay-video",583,
-                $"看广告领取 +{rules.EnergyAdReward}","FFF8DD",()=>Watch().Forget());
+                "","FFF8DD",()=>Watch().Forget());
+            claimLabel = claim.transform.Find("m_Label").GetComponent<TMPro.TMP_Text>();
             bolt = Pic(overlay,"Reward","clay-energy",0,0,112,112).rectTransform;
             bolt.gameObject.SetActive(false);
             overlay.gameObject.SetActive(false);
@@ -162,6 +204,10 @@ namespace GameLogic
             EnergySystem.Sync();
             long left = Math.Max(0, EnergySystem.Wallet.nextEnergyAt - now);
             if (!popup.Visible) return;
+            int remaining = EnergyVideo.Left;
+            claim.interactable = !watching && flight == null && remaining > 0;
+            claimLabel.text = remaining > 0 ? $"+{EnergyVideo.Reward}  ({remaining}/{EnergyVideo.Offer.DailyLimit})" :
+                Localization.LocalizationHelper.GetLocalText(Localization.LanguageKey.recycle_got);
             balance.text = $"{PropDefine.Energy}/{PropDefine.MaxEnergy}";
             next.text = left > 0 ? $"下次恢复  <color=#C9500B>{left/60:00}:{left%60:00}</color>" : "体力已满";
         }
@@ -181,23 +227,17 @@ namespace GameLogic
         async UniTask Watch()
         {
             if (watching || flight != null) return;
-            if (!AdSystem.IsAdAvailable(AdIds.Tip))
-            {
-                AdSystem.Preload(AdIds.Tip);
-                feedback.text = "广告加载中，请稍后再试";
-                return;
-            }
             int request = version;
             watching = true;
             buy.interactable = claim.interactable = false;
             feedback.text = "";
             try
             {
-                bool earned = await AdSystem.ShowRewardedAdAsync(AdIds.Tip);
+                var result = await EnergyVideo.Watch(() => request == version && popup.Visible);
                 if (request != version) return;
-                if (!earned || !PropDefine.ChangeEnergy(EnergySystem.Rules.EnergyAdReward))
+                if (result != EnergyVideo.Result.Granted)
                 {
-                    feedback.text = "未获得体力";
+                    feedback.text = result == EnergyVideo.Result.Loading ? "广告加载中，请稍后再试" : "未获得体力";
                     return;
                 }
                 FlyReward();
@@ -207,7 +247,8 @@ namespace GameLogic
                 if (request == version)
                 {
                     watching = false;
-                    buy.interactable = claim.interactable = flight == null;
+                    buy.interactable = flight == null;
+                    Tick(true);
                 }
             }
         }

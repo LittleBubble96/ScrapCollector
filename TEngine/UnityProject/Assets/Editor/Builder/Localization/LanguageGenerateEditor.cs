@@ -25,10 +25,10 @@ namespace Builder
         #region 可调参数（按需修改）
 
         /// <summary>字体采样字号（值越大字形越清晰，图集消耗也越大）</summary>
-        private const int SamplingPointSize = 60;
+        private const int SamplingPointSize = 44;
 
         /// <summary>图集内边距（像素），防止 SDF 边缘溢出到相邻字形</summary>
-        private const int AtlasPadding = 6;
+        private const int AtlasPadding = 5;
 
         /// <summary>SDF 渲染模式</summary>
         private const GlyphRenderMode RenderMode = GlyphRenderMode.SDF8;
@@ -38,12 +38,6 @@ namespace Builder
 
         /// <summary>普通字体 SDF 资源输出目录</summary>
         private const string OutputFontDir = "Assets/AssetRaw/Fonts";
-
-        /// <summary>关卡字体输出子目录</summary>
-        private const string LevelSubDir = "Level";
-
-        /// <summary>关卡字体名称后缀</summary>
-        private const string LevelSuffix = "_Level";
 
         /// <summary>SDF 字体使用的 Shader 名称</summary>
         private const string SDFShaderName = "TextMeshPro/Distance Field";
@@ -68,7 +62,7 @@ namespace Builder
         [MenuItem("TEngine/Localization/测试", priority = -100)]
         public static void Generate_Test()
         {
-            BuildFontAsset("AaFengKuangYuanShiRen", new HashSet<char>("A"),
+            BuildFontAsset("ResourceHanRoundedCN-Bold", new HashSet<char>("A"),
                 OutputFontDir + "/Test", string.Empty);
         }
         
@@ -77,7 +71,7 @@ namespace Builder
         /// 1) 加载配置表
         /// 2) 将语言按「字体文件」分组
         /// 3) 每组收集其涵盖的所有多语言文本的唯一字符
-        /// 4) 为每组字体生成主 UI 字体（包含设置面板），并单独生成关卡字体
+        /// 4) 为每组字体生成一份静态字库，中文同时包含关卡和界面常用字
         /// 5) 刷新资源数据库
         /// </summary>
         [MenuItem("TEngine/Localization/生成语言文件", priority = -100)]
@@ -114,8 +108,6 @@ namespace Builder
                 }
                 HashSet<char> levelChars = CollectLevelCharsForFontGroup();
 
-                var languageNameKeys = new HashSet<string>(langTable.DataMap.Values
-                    .Select(language => language.Name).Where(name => !string.IsNullOrEmpty(name)));
                 // ---- 3 & 4. 逐字体收集全部 UI 字符并生成 SDF 资源 ----
                 float totalSteps = fontGroups.Count * 2f;   // 每种字体：收集字符 + 生成主字体
                 int   step = 0;
@@ -131,16 +123,11 @@ namespace Builder
                     EditorUtility.DisplayProgressBar("多语言字体生成", $"分析字符 [{fontFileName}] 普通文本 ...", progress);
 
                     HashSet<char> normalChars = CollectCharsForFontGroup(langs, contentTable);
-                    HashSet<char> settingChars = CollectCharsForFontGroup(langs, contentTable,
-                        key => key.StartsWith("setting_", StringComparison.Ordinal) ||
-                               key.StartsWith("recycle_", StringComparison.Ordinal) || languageNameKeys.Contains(key));
-
-                    if (fontFileName.Equals("TaiWanQuanZiKuZhengKaiTi-2"))
+                    if (langs.Any(lang => lang.LanguageCode == LanguageCode.Ch))
                     {
-                        normalChars.ExceptWith(levelChars);
+                        normalChars.UnionWith(GenerateTMPDefine.GameUI);
+                        normalChars.UnionWith(levelChars);
                     }
-                    // 设置文案、语言名称及白名单直接进入主字库，不依赖关卡字库回退。
-                    normalChars.UnionWith(settingChars);
                     // 3b. 生成普通字体 SDF 资源
                     step++;
                     progress = 0.1f + 0.85f * (step / totalSteps);
@@ -155,24 +142,6 @@ namespace Builder
                         Debug.LogWarning($"[字体生成] [{fontFileName}] 无普通文本字符，跳过。");
                     }
 
-                }
-
-                // ---- 4.5 收集关卡文字并生成独立的关卡字体资源 ----
-                EditorUtility.DisplayProgressBar("多语言字体生成", "收集关卡文字 ...", 0.93f);
-                
-                if (levelChars.Count > 0)
-                {
-                    string levelDir = Path.Combine(OutputFontDir, LevelSubDir);
-                    EnsureDirectory(levelDir);
-                
-                    // 关卡文字使用主游戏字体，优先匹配 AlibabaPuHuiTi-3-95-ExtraBold
-                    string levelFont = "TaiWanQuanZiKuZhengKaiTi-2";
-                
-                    BuildFontAsset(levelFont, levelChars, levelDir, LevelSuffix);
-                }
-                else
-                {
-                    Debug.LogWarning("[字体生成] 无关卡文字字符，跳过关卡字体生成。");
                 }
 
                 // ---- 5. 保存并刷新 ----
@@ -200,7 +169,7 @@ namespace Builder
         /// 多种语言可能共用同一款 .ttf 字体（如中、日文共用），
         /// 我们只为每个字体文件生成一份 SDF 资源。
         /// </summary>
-        /// <returns>Key = 字体文件名（如 "AaFengKuangYuanShiRen.ttf"），Value = 使用该字体的语言列表</returns>
+        /// <returns>Key = 字体文件名（如 "ResourceHanRoundedCN-Bold.ttf"），Value = 使用该字体的语言列表</returns>
         private static Dictionary<string, List<ConfLanguage>> GroupLanguagesByFont(
             TbLanguage langTable)
         {
@@ -248,19 +217,16 @@ namespace Builder
         /// </summary>
         /// <param name="langs">使用该字体的语言配置列表</param>
         /// <param name="contentTable">多语言内容表</param>
-        /// <param name="includeKey">可选的 key 筛选条件，省略时收集全部 UI 文本</param>
         /// <returns>去重后的字符集合</returns>
         private static HashSet<char> CollectCharsForFontGroup(
             List<ConfLanguage> langs,
-            TbLanguageContent contentTable,
-            Func<string, bool> includeKey = null)
+            TbLanguageContent contentTable)
         {
             HashSet<char> charSet = new HashSet<char>();
 
             // 遍历所有多语言内容条目
             foreach (var contentEntry in contentTable.DataMap)
             {
-                if (includeKey != null && !includeKey(contentEntry.Key)) continue;
 
                 string[] values = contentEntry.Value.Value;
 
@@ -286,7 +252,7 @@ namespace Builder
         }
         
         /// <summary>
-        /// 获取关卡得文字 生成一个单独得字体
+        /// 收集关卡和拼音，在主字库内去重。
         /// </summary>
         /// <returns></returns>
         private static HashSet<char> CollectLevelCharsForFontGroup()
@@ -353,7 +319,7 @@ namespace Builder
         /// 若多种语言共用同一字体，它们共享这份资源。
         /// 语言级别的差异（如 BaseLine）应在 UI 组件层面处理，而非字体资源层面。
         /// </summary>
-        /// <param name="fontFileName">字体文件名（如 "AaFengKuangYuanShiRen.ttf"）</param>
+        /// <param name="fontFileName">字体文件名（如 "ResourceHanRoundedCN-Bold.ttf"）</param>
         /// <param name="characters">该字体需要支持的全部唯一字符（会被原地修改：移除字体不存在的字符）</param>
         /// <param name="outDir">输出目录</param>
         /// <param name="nameSuffix">资源名后缀（"" 或 "_Level"）</param>
@@ -405,6 +371,12 @@ namespace Builder
                 return;
             }
 
+            // 源字形已是粗体，避免 TMP 再加粗、加宽导致小字粘连和溢出。
+            if (fontBaseName.EndsWith("-Bold", StringComparison.OrdinalIgnoreCase))
+            {
+                fontAsset.boldStyle = 0;
+                fontAsset.boldSpacing = 0;
+            }
             SaveFontAsset(fontAsset, assetPath, assetCoreName);
             Debug.Log($"[字体生成] ✔ {assetPath}  |  字符数={characters.Count}");
         }

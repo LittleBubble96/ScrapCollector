@@ -350,6 +350,7 @@ namespace GameLogic
             Bind((RectTransform)warehouseTips.Find("m_Open"),OpenSelectedBox);
             Bind(Node(warehouse,"Dismiss",450,788,900,1256),HideTips);
             Bind(album,HideTips);
+            Bind(decor,HideTips);
             BuildTabs();
             BuildPages(library);
             RefreshHome();
@@ -453,7 +454,7 @@ namespace GameLogic
         {
             HideTips();
             if(tab==active)return;
-            if(tab==4){Toast("暂未开放");return;}
+            shop.gameObject.SetActive(tab==4);
             Array.Copy(weights,from,tabs.Length);
             active=tab;
             transition=0;
@@ -469,6 +470,7 @@ namespace GameLogic
             if(tab==0) RefreshHome();
             if(tab==2) DrawWarehouse();
             if(tab==3) DrawAlbum();
+            if(tab==4) DrawShop();
         }
 
         public void Tick()
@@ -478,6 +480,7 @@ namespace GameLogic
             if(toastTime>0 && (toastTime-=Time.unscaledDeltaTime)<=0)toast.gameObject.SetActive(false);
             TickDaily();
             TickReveal();
+            AnimateHome();
         }
 
         public void Toast(string message)
@@ -491,7 +494,7 @@ namespace GameLogic
         {
             var wallet=data.gamePropData;
             Stat("Energy",217,177,"clay-energy",PropDefine.Energy+"/"+PropDefine.MaxEnergy,()=>Energy?.Invoke());
-            Stat("Coins",452,228,"clay-coin",wallet.coinCount.ToString("N0"),()=>Toast("暂未开放"));
+            Stat("Coins",452,228,"clay-coin",wallet.coinCount.ToString("N0"),()=>Switch(4));
         }
 
         public void RefreshInventory()
@@ -518,32 +521,8 @@ namespace GameLogic
             reselect.gameObject.SetActive(active==0 && resume);
             float width=resume ? 400 : 512;
             Place(play,resume ? 260 : 450,-play.anchoredPosition.y,width,134);
-            Text(play,"Label",resume?"继续游戏":"接取订单",width/2,59,width-50,51);
-            HideChildren(decor);
-            foreach(var item in tables.TbCollectible.DataList)
-            {
-                int level=Bag.Level(item.Id,Rules);
-                if(level==0)continue;
-                var hook = item.Key switch
-                {
-                    "fan"=>new Vector2(177,610), "plane"=>new Vector2(365,430),
-                    "kite"=>new Vector2(643,465), "bike"=>new Vector2(305,615),
-                    "guitar"=>new Vector2(472,602), "clock"=>new Vector2(597,594),
-                    "watch"=>new Vector2(414,763), "trumpet"=>new Vector2(302,774),
-                    "lamp"=>new Vector2(812,918), "chime"=>new Vector2(703,930),
-                    "pinwheel"=>new Vector2(874,736), _=>Vector2.zero
-                };
-                if(hook!=Vector2.zero)
-                {
-                    var pos=new Vector2(item.X,item.Y);
-                    var mid=(pos+hook)*.478f;
-                    var cord=Pic(decor,item.Key+"Cord",null,mid.x,mid.y,4,(pos-hook).magnitude*.956f,false,"C38946");
-                    cord.rectTransform.localEulerAngles=Vector3.forward*(Mathf.Atan2(pos.x-hook.x,pos.y-hook.y)*Mathf.Rad2Deg);
-                }
-                var group=Node(decor,item.Key+"Root",item.X*900f/941,item.Y*1600f/1672,item.W,item.H);
-                group.localScale=Vector3.one*.956f;
-                Arrange(group,item,level);
-            }
+            Local(play,"Label",resume?"继续游戏":"接取订单",width/2,59,width-50,51);
+            RenderDisplay();
         }
 
         void Stat(string name,float x,float w,string key,string value,Action action)
@@ -553,61 +532,6 @@ namespace GameLogic
             Text(r,"Value",value,w/2,37,w-102,36);
             Pic(r,"Plus","clay-plus",w-27,37,54,54);
             Bind(r,action);
-        }
-
-        void Arrange(RectTransform group,Collectible item,int level)
-        {
-            HideChildren(group);
-            float w=group.sizeDelta.x,h=group.sizeDelta.y;
-            string key="col-"+item.Key;
-            bool vertical=item.Kind=="竖" || item.Kind=="旗";
-            bool shelf=item.Key=="radio" || item.Key=="camera" || item.Key=="bear" ||
-                item.Key=="rabbit" || item.Key=="gramophone" || item.Key=="cat";
-            if(shelf)
-            {
-                Pic(group,"Shelf",null,w*.5f,h-1,w,9,false,"8B491F");
-                Pic(group,"Edge",null,w*.5f,h-6,w,5,false,"EFAD58");
-            }
-            if(item.Kind=="链" || vertical)
-                Pic(group,"Cord",null,w*.5f,vertical?h*.5f:8,vertical?3:w*.93f,vertical?h:3,false,"A86625");
-            bool cluster=item.Kind=="链" || vertical || item.Kind=="横" || item.Kind=="双" || item.Kind=="飞";
-            if(cluster)
-            {
-                int count=level==1?1:level==2?2:vertical||item.Kind=="双"||item.Kind=="飞"?3:5;
-                for(int j=0;j<count;j++)
-                {
-                    bool stack=count==5 && item.Kind=="横";
-                    float dx=vertical?w:w/(stack?3:count),dy=vertical?h/count:stack?h*.54f:h;
-                    float x=vertical?w*.5f:stack?(j<2?j+1:j-1.5f)*dx:(j+.5f)*dx;
-                    float y=vertical?(j+.5f)*dy:stack?(j<2?.25f:.75f)*h:h*.5f;
-                    float scale=count==1?.78f:.98f;
-                    if(item.Kind=="飞")
-                    {
-                        dx=w*.78f;dy=h*.78f;
-                        x=w*(.5f+(j==0?0:j==1?-.28f:.29f));y=h*(j==0?.58f:.28f);
-                        if(j>0)scale=.54f;
-                    }
-                    Pic(group,"Piece"+j,key,x,y,dx*scale,dy*scale);
-                }
-                return;
-            }
-            float z=level==1?.72f:level==2?.87f:1;
-            if(level>=2)
-            {
-                if(item.Kind=="唱" || item.Kind=="乐")
-                    Pic(group,"Record","col-record",w*.23f,h*.51f,w*.62f,h*.7f);
-                else if(item.Kind=="章" || item.Kind=="冠")
-                    Pic(group,"Badge","collection-frame",w*.5f,h*.52f,w,h*.92f,true,"FFD66E");
-                else
-                    Pic(group,"Accent","col-star",w*.13f,h*.18f,29,29);
-            }
-            Pic(group,"Piece",key,w*.5f,shelf?h*(1-z*.5f):h*.5f,w*z,h*z);
-            if(level==3)
-            {
-                if(item.Kind=="冠" || item.Kind=="猫")
-                    Pic(group,"Crown","col-crown",w*.5f,5,w*.64f,h*.44f);
-                else Pic(group,"Spark","col-star",w*.89f,h*.18f,33,33);
-            }
         }
 
         // 两套提示各自绑定预制体里的字段，文字和按钮位置由各自的预制体决定。
@@ -651,10 +575,13 @@ namespace GameLogic
             selectedSlot = slot;
             Vector2 center = panel.InverseTransformPoint(slot.position);
             Vector2 size = slot.rect.size;
+            if(slot.parent==decor)size*=decor.localScale.x*900f/941;
             if (!selection)
                 selection = Pic(panel,"Selected","tips-selected",0,0,1,1,true).rectTransform;
             selection.gameObject.SetActive(true);
-            selection.SetSiblingIndex(bubble.GetSiblingIndex());
+            // 开箱页与藏品屋复用同一气泡，选框与气泡都要高于开箱遮罩。
+            selection.SetAsLastSibling();
+            bubble.SetAsLastSibling();
             Place(selection,450+center.x,800-center.y,size.x+6,size.y+6);
             float half = bubble.rect.width / 2;
             float x = Mathf.Clamp(center.x,half-428,428-half);
@@ -662,7 +589,7 @@ namespace GameLogic
             float direction = center.y-size.y/2-height-26 < -590 ? 1 : -1;
             bubble.anchoredPosition = new Vector2(x,center.y+direction*(size.y/2+26+height/2));
             var tail = (RectTransform)bubble.Find("m_Tail");
-            tail.anchoredPosition = new Vector2(center.x-x,-direction*(height/2+10));
+            tail.anchoredPosition = new Vector2(center.x-x,-direction*(height/2+8));
             tail.localScale = new Vector3(1,-direction,1);
             tipMotion.Open(bubble, bubble, center);
             return true;

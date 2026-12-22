@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using hyjiacan.py4n;
 using UnityEngine;
 namespace LevelEditor
@@ -22,7 +22,7 @@ namespace LevelEditor
         {
             if (!UnityEditor.EditorUtility.DisplayDialog("清除游戏缓存", "确认清除游戏缓存文件？", "确认", "取消"))
                 return;
-            string filePath = Path.Combine(Application.persistentDataPath, "game_cache.json");
+            string filePath = Path.Combine(Application.persistentDataPath, "scrap_collector_demo.json");
             if (File.Exists(filePath))
             {
                 File.Delete(filePath);
@@ -41,7 +41,7 @@ namespace LevelEditor
                 return;
             PlayerPrefs.DeleteAll();
             PlayerPrefs.Save();
-            string filePath = Path.Combine(Application.persistentDataPath, "game_cache.json");
+            string filePath = Path.Combine(Application.persistentDataPath, "scrap_collector_demo.json");
             if (File.Exists(filePath))
             {
                 File.Delete(filePath);

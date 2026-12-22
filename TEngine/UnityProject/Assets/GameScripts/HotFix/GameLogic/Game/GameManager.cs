@@ -82,18 +82,7 @@ namespace GameLogic
             await InitModules();
             _cacheManager?.Load();
 
-            // 从缓存同步初始关卡ID到 gameplay（避免 _currentLevelId 长期为 -1）
-            int savedLevel = _cacheManager.CorePlayRestore.CurrentLevelId;
-            _corePlayGamePlay?.InitLevelId(savedLevel);
-            PreloadGameplayUI(savedLevel);
-            var initialLevel = _cacheManager.CorePlayRestore.GetCachedLevelData() ??
-                _levelConfig.GetLevelDataByLevelId(savedLevel) ?? _levelConfig.GetLevelDataByLevelId(1);
-            if (initialLevel != null)
-            {
-                // Loading 阶段读取首关分片并预热答案槽。
-                await UniTask.WhenAll(_levelConfig.GetGraphicDataAsync(initialLevel.baseCharacter),
-                    GameSlotView.PrewarmAsync(initialLevel));
-            }
+            PreloadGameplayUI(0);
         }
 
         private void PreloadUIAsset(string location)
@@ -213,31 +202,32 @@ namespace GameLogic
         {
             if (id <= 0 || Collection.HasRewards)
                 return UniTask.CompletedTask;
-            return StartCorePlay(HomeLevelId, "order", id);
+            return StartCorePlay(id, "order", isOrder: true);
         }
 
         public UniTask ResumeGame()
         {
             if (Collection.activeOrder <= 0 || Collection.HasRewards)
                 return UniTask.CompletedTask;
-            return StartCorePlay(HomeLevelId, "resume");
+            return StartCorePlay(Collection.activeOrder, "resume", isOrder: true);
         }
 
-        private async UniTask StartCorePlay(int levelId, string entry, int orderId = 0)
+        private async UniTask StartCorePlay(int levelId, string entry, bool isOrder = false)
         {
-            if (_isStartingLevel || !IsLevelUnlocked(levelId)) return;
+            if (_isStartingLevel || (!isOrder && (Collection.activeOrder > 0 || !IsLevelUnlocked(levelId)))) return;
+            if (isOrder && ConfigSystem.Instance.Tables.TbOrder.GetOrDefault(levelId) == null) return;
             // 订单 ID 代表档位。选单确认一律新开，只有主页继续游戏才读取旧局。
             int previousOrder = Collection.activeOrder;
             var previousBoard = Collection.board;
-            bool charge = orderId > 0;
+            bool charge = isOrder && entry != "resume";
             if (charge) EnergySystem.Sync();
             int cost = charge ? ConfigSystem.Instance.Tables.TbRule.Get(1).Cost : 0;
             if (cost > PropDefine.Energy) return;
             _isStartingLevel = true;
             try
             {
-                if (levelId <= 10 && !IsLevelCompleted(levelId)) GameSDK.SDK.LoadRecommend();
-                PreloadGameplayUI(levelId);
+                if (!isOrder && levelId <= 10 && !IsLevelCompleted(levelId)) GameSDK.SDK.LoadRecommend();
+                PreloadGameplayUI(isOrder ? 0 : levelId);
                 PreloadFinishUI();
 
                 if (_corePlayView == null) _corePlayView = await GenerateCorePlayViewAsync();
@@ -246,11 +236,11 @@ namespace GameLogic
                 if (charge)
                 {
                     if (!EnergySystem.Change(-cost, publish: false)) return;
-                    Collection.activeOrder = orderId;
+                    Collection.activeOrder = levelId;
                     Collection.board = null;
                 }
                 bool started = false;
-                try { started = TryLoadPlayableLevel(levelId, entry); }
+                try { started = TryLoadPlayableLevel(levelId, entry, isOrder); }
                 finally
                 {
                     if (!started && charge)
@@ -276,9 +266,12 @@ namespace GameLogic
             }
         }
 
-        private bool TryLoadPlayableLevel(int levelId, string entry)
+        private bool TryLoadPlayableLevel(int levelId, string entry, bool isOrder = false)
         {
-            if (!_corePlayGamePlay.BeginLevel(levelId, _cacheManager.CorePlayRestore, entry)) return false;
+            bool loaded = isOrder
+                ? _corePlayGamePlay.BeginOrder(Collection, entry)
+                : _corePlayGamePlay.BeginLevel(levelId, _cacheManager.CorePlayRestore, entry);
+            if (!loaded) return false;
             if (!_corePlayGamePlay.IsGameOver()) SaveGameProgress();
             return true;
         }
@@ -346,9 +339,9 @@ namespace GameLogic
                             cancellationToken: cancellation.Token);
                     if (Collection.pendingSummary)
                     {
-                        // 不在 ReturnToHome 中取消本次结算自己的 token。
-                        _finishDelayCancellation = null;
-                        ReturnToHome();
+                        // 仅显示结算弹层，选择去向后再释放棋盘。
+                        coreUI?.ExitAds();
+                        await GameModule.UI.ShowUIAsyncAwait<UIHome>(UIHome.Overlay.OrderSummary);
                     }
                     else await GameModule.UI.ShowUIAsyncAwait<UIFinish>(levelId, firstClear);
                 }
@@ -421,7 +414,7 @@ namespace GameLogic
             if (_corePlayGamePlay.Scrap?.State != ScrapRoundState.Full || PropDefine.Energy <= 0) return;
             var previous = Collection.board;
             Collection.board = null;
-            if (TryLoadPlayableLevel(_corePlayGamePlay.CurrentLevelId, "retry"))
+            if (TryLoadPlayableLevel(_corePlayGamePlay.CurrentLevelId, "retry", Collection.activeOrder > 0))
             {
                 PropDefine.ChangeEnergy(-1);
                 GameModule.UI.ShowUIAsync<UICorePlay>();
@@ -436,6 +429,12 @@ namespace GameLogic
 
         private void LeaveRound(bool showOrders)
         {
+            EndRound();
+            GameModule.UI.ShowUIAsync<UIHome>(showOrders);
+        }
+
+        internal void EndRound()
+        {
             _finishDelayCancellation?.Cancel();
             BiMgr.LeaveLevelForHome(_corePlayGamePlay.CompletedGroupCount);
             SaveGameProgress();
@@ -446,9 +445,6 @@ namespace GameLogic
             GameModule.UI.HideUI<UICorePlay>();
             GameModule.UI.CloseUI<UIFinish>();
             GameModule.UI.CloseUI<UISelectLevel>();
-            GameModule.UI.ShowUIAsync<UIHome>(showOrders);
-            
-            Log.Info("[GameManager] 返回主界面");
         }
 
         // ================ 存档管理 ================

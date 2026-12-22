@@ -1,10 +1,10 @@
-﻿using WeChatWASM;
+using WeChatWASM;
 
 namespace GameLogic
 {
     public class WeChatReadCacheFileSystem : IReadCacheFileSystem
     {
-        private readonly string _gameKey = "gameCache";
+        private readonly string _gameKey = "scrap_collector_demo";
         
         public string ReadCache()
         {

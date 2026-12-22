@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using TEngine;
 using UnityEngine;
 
@@ -6,7 +6,7 @@ namespace GameLogic
 {
     public class WindowReadCacheFileSystem : IReadCacheFileSystem
     {
-        private const string SaveFileName = "game_cache.json";
+        private const string SaveFileName = "scrap_collector_demo.json";
 
         public string ReadCache()
         {
