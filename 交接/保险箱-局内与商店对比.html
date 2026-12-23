@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>保险箱对比 · 巷口回收站</title>
+<style>
+*{box-sizing:border-box}body{max-width:840px;margin:auto;background:#fffbf3;color:#613b24;font:16px/1.6 "Microsoft Yahei",sans-serif;padding:3vw}h1{font-size:24px}p{margin:8px 0}label{display:flex;align-items:center;gap:12px;margin:16px 0}input{flex:1;min-width:50px;accent-color:#568346}
+main{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center}section{background:#ffefd2;border-radius:18px;padding:10px 0;overflow:hidden}b{font-size:18px}article{margin:10px auto;width:min(var(--size,150px),36vw);aspect-ratio:1;position:relative}img{width:100%;height:100%;object-fit:contain}figure{margin:0;position:absolute;inset:0;overflow:hidden}figure img{position:absolute;height:auto}#blue{width:522.78%;left:-45%;top:-523.89%}#purple{width:470.5%;left:-37%;top:-575%}
+aside{position:absolute;inset:0;overflow:hidden}aside img{position:absolute;width:94%;height:100%;left:3%;top:var(--edge,100%);object-fit:fill}small{display:block;color:#795b42;margin-top:14px}strong{color:#40743b}
+</style>
+<h1>巷口回收站 · 保险箱对比</h1>
+<p>左右同宽，分别观察箱体颜色、门锁和四角。拖动滑杆，看看只露出上半部时还能认出什么。</p>
+<label>图标宽度<input type="range" min="40" max="180" value="150" oninput="document.body.style.setProperty('--size',value+'px')"></label>
+<label>快递箱遮挡<input type="range" min="0" max="85" value="0" oninput="document.body.style.setProperty('--edge',(100-value)+'%')"></label>
+<main><b>局内旧版</b><b>局内新版</b></main>
+<script>
+const dir='../TEngine/UnityProject/Assets/AssetRaw/UI/GameElement/'
+for(const [item,name,a,b] of [['small','小保险箱','灰银 · 把手和刻度盘','亮蓝 · 金色圆盘'],['large','大保险箱','深蓝 · 连续金边和星饰','紫色 · 金护角和转轮']]){
+ for(const shop of [false,true]){
+ const cell=document.createElement('section')
+ const icon='<img src="'+(shop?dir:'保险箱旧版/')+'safe-'+item+'.png">'
+ cell.innerHTML='<strong>'+name+'</strong><article>'+icon+'<aside><img src="'+dir+'parcel-large.png"></aside></article>'+(shop?b:a)
+ document.querySelector('main').append(cell)
+ }}
+</script>
+<small>左侧为原工程贴图，右侧为新版透明贴图。遮挡仅作示意，未模拟游戏内旋转、碰撞和实际尺寸。</small>
+<h2>本次修改</h2>
+<p>小箱用亮蓝箱体和金色圆盘，去掉右下角锁标。大箱用紫色箱体、金护角和中央转轮，保留一圈细金边。两款都沿用现版的微俯视角和侧面厚度。</p>
+</html>
+

@@ -32,6 +32,8 @@ namespace GameLogic
             if(cover){cover.DOKill();cover.gameObject.SetActive(false);}
             StopDelivery();
             tipMotion.Reset();
+            replaceMotion.Reset();
+            summaryMotion?.Kill();
             dialogMotion.Reset();
             opening = null;
         }
@@ -49,13 +51,19 @@ namespace GameLogic
             dialogMotion.Close();
         }
 
-        RectTransform Dialog(string name,string heading,float height,bool close=true)
+        void BeginDialog()
         {
             HideTips();
+            replaceMotion.Reset();
             modal.gameObject.SetActive(true);
             HideChildren(modal);
             var shade=Pic(modal,"Shade",null,450,800,1800,3800,false,"160F0BBF");
             Bind(shade.rectTransform,HideTips);
+        }
+
+        RectTransform Dialog(string name,string heading,float height,bool close=true)
+        {
+            BeginDialog();
             var p=Node(modal,name+"Root",450,823,790,height);
             HideChildren(p);
             DrawPanel(p,heading,height);
@@ -212,18 +220,71 @@ namespace GameLogic
                 Chance(3,order.LargeSafe,518);
                 Bind(r,()=>{selected=id;DrawOrders();});
             }
-            Btn(p,"Accept","接取订单   -"+Rules.Cost+" 体力",395,1043,568,125,()=>
+            Btn(p,"Accept","接取订单   -"+Rules.Cost+" 体力",395,1043,568,125,AcceptOrder);
+        }
+
+        readonly PopupMotion replaceMotion = new PopupMotion();
+        RectTransform replaceCard;
+
+        bool HasOrderEnergy()
+        {
+            EnergySystem.Sync();
+            if(PropDefine.Energy >= Rules.Cost) return true;
+            // 关闭体力窗后仍保留选单及其高亮，不自动接单。
+            Energy?.Invoke();
+            return false;
+        }
+
+        void AcceptOrder()
+        {
+            if(!dialogMotion.Visible || replaceMotion.Visible || !HasOrderEnergy()) return;
+            int order=selected;
+            var board=Bag.activeOrder>0 ? Bag.board : null;
+            var stacks=board?.PickedBoxIds().Where(id=>id<=adBoxes.Length).GroupBy(id=>id).OrderBy(g=>g.Key).ToArray();
+            if(stacks==null || stacks.Length==0)
             {
-                EnergySystem.Sync();
-                if(PropDefine.Energy < Rules.Cost)
-                {
-                    // 保留选单及其高亮。关闭体力窗后仍需玩家自行确认。
-                    Energy?.Invoke();
-                    return;
-                }
-                int order = selected;
-                dialogMotion.Close(() => StartOrder?.Invoke(order));
+                dialogMotion.Close(()=>StartOrder?.Invoke(order));
+                return;
+            }
+
+            // 保留原选单，遮罩拦截点击。包括同档重开在内，确认前不改动旧局。
+            var overlay=(RectTransform)modal.Find("m_ReplaceOrderRoot");
+            overlay.SetAsLastSibling();
+            replaceCard=(RectTransform)overlay.Find("m_CardRoot");
+            for(int i=1;i<=adBoxes.Length;i++)
+                replaceCard.Find("m_Box"+i+"Root").gameObject.SetActive(false);
+            for(int i=0;i<stacks.Length;i++)
+            {
+                var slot=(RectTransform)replaceCard.Find("m_Box"+stacks[i].Key+"Root");
+                slot.gameObject.SetActive(true);
+                slot.anchoredPosition=new Vector2(230*(i-(stacks.Length-1)*.5f),slot.anchoredPosition.y);
+                slot.Find("m_Count").GetComponent<TMP_Text>().text="×"+stacks[i].Count();
+            }
+            RefreshReplaceText();
+            Bind((RectTransform)replaceCard.Find("m_Close"),()=>replaceMotion.Close());
+            Bind((RectTransform)replaceCard.Find("m_ResumeRoot"),()=>
+            {
+                replaceMotion.Reset();
+                dialogMotion.Close(()=>ResumeGame?.Invoke());
             });
+            Bind((RectTransform)replaceCard.Find("m_ReplaceRoot"),()=>
+            {
+                replaceMotion.Reset();
+                if(HasOrderEnergy()) dialogMotion.Close(()=>StartOrder?.Invoke(order));
+            });
+            replaceMotion.Open(overlay,replaceCard);
+        }
+
+        void RefreshReplaceText()
+        {
+            void Label(string path,string text) => replaceCard.Find(path).GetComponent<TMP_Text>().text=text;
+            Label("m_Title",L(K.order_replace_title));
+            Label("m_Picked",L(K.order_picked));
+            Label("m_Warning",L(K.order_loss));
+            Label("m_ResumeRoot/m_Label",L(K.order_resume));
+            Label("m_ResumeRoot/m_Free",L(K.order_no_cost));
+            Label("m_ReplaceRoot/m_Label",L(K.order_replace));
+            Label("m_ReplaceRoot/m_Cost","-"+Rules.Cost);
         }
 
         bool summaryOverlay;
@@ -244,6 +305,7 @@ namespace GameLogic
         void FinishSummary(Destination destination)
         {
             if (!Bag.pendingSummary || watching) return;
+            summaryMotion?.Kill();
             Bag.pendingSummary = false;
             Bag.lastBoxCount = 0;
             if (Bag.bonusCoins > 0) GameFeedback.Coins();
@@ -271,37 +333,149 @@ namespace GameLogic
                 ShowContents(Bag.receipt);
                 return;
             }
-            if(Bag.pendingSummary)
-            {
-                int n=Math.Min(Bag.lastBoxCount,Bag.boxes.Count);
-                float height=n>0?970:730;
-                var p=Dialog("Summary",L(K.ad_summary),height,false);
-                Local(p,"Wins",Format(K.ad_wins,Bag.wins),395,169,590,42);
-                var stacks=Bag.boxes.Skip(Bag.boxes.Count-n).GroupBy(id=>id).OrderBy(b=>b.Key).ToArray();
-                for(int i=0;i<stacks.Length;i++)
-                {
-                    int id=stacks[i].Key;
-                    float x=395+236*(i-(stacks.Length-1)*.5f);
-                    Pic(p,"Box"+i,BoxIcon(id),x,341,171,172);
-                    Local(p,"Name"+i,L(adBoxes[id-1])+" ×"+stacks[i].Count(),x,480,222,31);
-                }
-                if(n==0)Local(p,"NoBox",L(K.ad_no_box),395,278,626,38);
+            if (!Bag.pendingSummary) return;
+            BeginDialog();
+            var card = (RectTransform)modal.Find("m_SummaryRoot");
+            card.SetAsLastSibling();
+            card.gameObject.SetActive(true);
+            Resize();
+            DrawSummary(card, true);
+            dialogMotion.Open(modal, card);
+        }
 
-                if (n > 0)
+        static readonly string[] summaryNames = { K.summary_lane, K.summary_market, K.summary_street, K.summary_depot };
+        static readonly string[] summaryLevels = { K.summary_easy, K.summary_hard, K.summary_expert, K.summary_extreme };
+        Sequence summaryMotion;
+
+        static TMP_Text SummaryText(Transform parent, string name) => parent.Find("m_"+name).GetComponent<TMP_Text>();
+
+        void RefreshSummary()
+        {
+            if (!Bag.pendingSummary || !modal || !modal.gameObject.activeInHierarchy) return;
+            var card = (RectTransform)modal.Find("m_SummaryRoot");
+            if (card.gameObject.activeSelf) DrawSummary(card, false);
+        }
+
+        void DrawSummary(RectTransform card, bool animate)
+        {
+            summaryMotion?.Kill();
+            if (animate)
+                summaryMotion = DOTween.Sequence().SetUpdate(true).SetLink(card.gameObject).OnKill(()=>summaryMotion=null);
+            int order = Mathf.Clamp(Bag.lastOrder, 1, summaryNames.Length)-1;
+            SummaryText(card,"Title").text = L(K.ad_summary);
+            SummaryText(card,"Order").text = L(summaryNames[order])+" / <color=#"+Inks[order==3 ? 4 : order]+">"+L(summaryLevels[order])+"</color>";
+            int n = Mathf.Clamp(Bag.lastBoxCount, 0, Bag.boxes.Count);
+            DrawSummaryLoot(card, n);
+            DrawSummaryProgress(card, n);
+            DrawOrderOffer((RectTransform)card.Find("m_OfferRoot"));
+
+            var homeButton = (RectTransform)card.Find("m_HomeRoot");
+            homeButton.gameObject.SetActive(n>0);
+            SummaryText(homeButton,"Label").text = L(K.back_home_btn);
+            Bind(homeButton, ()=>FinishSummary(Destination.Home));
+            var left = (RectTransform)card.Find("m_ConfirmRoot");
+            SummaryText(left,"Label").text = L(n>0 ? K.ad_to_stock : K.back_home_btn);
+            Bind(left, ()=>FinishSummary(n>0 ? Destination.Warehouse : Destination.Home));
+            var right = (RectTransform)card.Find("m_NextOrderRoot");
+            SummaryText(right,"Label").text = L(K.ad_next);
+            Bind(right, ()=>FinishSummary(Destination.Orders));
+        }
+
+        void DrawSummaryLoot(RectTransform card, int n)
+        {
+            // 只统计本单追加到仓库末尾的箱子，包括里程碑和已领取的广告奖励。
+            var stacks = Bag.boxes.Skip(Bag.boxes.Count-n).GroupBy(id=>id).OrderBy(g=>g.Key).ToArray();
+            int total = stacks.Length + (Bag.bonusCoins>0 ? 1 : 0);
+            SummaryText(card,"Heading").text = L(total>0 ? K.summary_loot : K.summary_all);
+            var empty = card.Find("m_EmptyRoot");
+            empty.gameObject.SetActive(total==0);
+            SummaryText(empty,"Label").text = L(K.ad_no_box);
+            var rewards = card.Find("m_RewardsRoot");
+            rewards.gameObject.SetActive(total>0);
+            var spark = (RectTransform)rewards.Find("m_SparkRoot");
+            spark.gameObject.SetActive(false);
+            for (int i=0; i<4; i++)
+            {
+                var slot = (RectTransform)rewards.Find("m_Item"+i+"Root");
+                slot.gameObject.SetActive(i<total);
+                if (i>=total) continue;
+                float x = (i-(total-1)*.5f)*(total==4 ? 178 : 225);
+                slot.anchoredPosition = new Vector2(x, slot.anchoredPosition.y);
+                int id = i<stacks.Length ? stacks[i].Key : 0;
+                var icon = slot.Find("m_Icon").GetComponent<UnityEngine.UI.Image>();
+                icon.sprite = art[id==0 ? "clay-coin" : BoxIcon(id)];
+                icon.rectTransform.sizeDelta = Vector2.one*(total==4 ? 140 : 164);
+                var label = SummaryText(slot,"Label");
+                label.rectTransform.sizeDelta = new Vector2(total==4 ? 170 : 212, label.rectTransform.sizeDelta.y);
+                if (id>0) label.text = L(adBoxes[id-1])+" ×"+stacks[i].Count();
+                else
                 {
-                    Local(p,"Stock",L(K.ad_stored),395,556,650,35,"508135");
-                    var homeButton = Node(p,"SummaryHomeRoot",695,103,160,144);
-                    Pic(homeButton,"House","nav-cottage",80,46,88,84);
-                    Local(homeButton,"Label",L(K.back_home_btn),80,111,154,30);
-                    Bind(homeButton,()=>FinishSummary(Destination.Home));
+                    int amount = Bag.bonusCoins*(Bag.bonusCoinsClaimed ? 1+Offer("order_coins").Amount : 1);
+                    label.text = Format(K.summary_gold,amount);
                 }
-                DrawOrderOffer(p,n>0?674:418);
-                var left=Btn(p,"Confirm",n>0?L(K.ad_to_stock):L(K.back_home_btn),213,height-136,329,120,
-                    ()=>FinishSummary(n>0?Destination.Warehouse:Destination.Home));
-                left.GetComponentInChildren<TMP_Text>().font=localeFont;
-                var nextOrder=Btn(p,"NextOrder",L(K.ad_next),577,height-136,329,120,
-                    ()=>FinishSummary(Destination.Orders));
-                nextOrder.GetComponent<UnityEngine.UI.Image>().sprite=art["clay-green"];
+                if (id==3)
+                {
+                    spark.gameObject.SetActive(true);
+                    spark.anchoredPosition = new Vector2(x+70, spark.anchoredPosition.y);
+                }
+                slot.localScale = Vector3.one;
+                summaryMotion?.Insert(.12f+.065f*i, slot.DOScale(1,.25f).From(.75f).SetEase(Ease.OutBack));
+            }
+        }
+
+        static string GoalNumber(int value) => "<color=#CF510D>"+value+"</color>";
+        string MilestonePrize(Milestone step, bool highlight=false) => step.Coins>0
+            ? Format(K.summary_gold,highlight ? GoalNumber(step.Coins) : step.Coins.ToString())
+            : L(adBoxes[step.Box-1]);
+
+        void DrawSummaryProgress(RectTransform card, int n)
+        {
+            // 本单属于刚完成的这一段，最后一单保留满格，下单再切换目标。
+            int cycle = Rules.Cycle;
+            int position = (Bag.wins-1) % cycle + 1;
+            var stored = card.Find("m_StoredRoot");
+            stored.gameObject.SetActive(n>0);
+            SummaryText(stored,"Label").text = L(K.ad_stored);
+            var stage = SummaryText(card,"Stage");
+            stage.gameObject.SetActive(!stored.gameObject.activeSelf);
+            stage.text = Format(K.ad_wins,Bag.wins);
+
+            int start = 0;
+            Milestone next = null;
+            foreach (var step in tables.TbMilestone.DataList)
+            {
+                if (step.Id<position) start = Math.Max(start,step.Id);
+                else if (step.Id<=cycle && (next==null || step.Id<next.Id)) next = step;
+            }
+            var track = card.Find("m_TrackRoot");
+            track.gameObject.SetActive(next!=null);
+            var goal = SummaryText(card,"Goal");
+            if (next==null) { goal.text=Format(K.ad_wins,Bag.wins); return; }
+            int done = position-start, span = next.Id-start;
+            bool complete = done==span;
+            goal.text = complete ? Format(K.summary_bonus,Bag.wins,MilestonePrize(next,true))
+                : Format(K.summary_next,GoalNumber(next.Id-position),MilestonePrize(next,true));
+            var prize = track.Find("m_Prize");
+            prize.localScale = Vector3.one;
+            prize.GetComponent<UnityEngine.UI.Image>().sprite = art[next.Coins>0 ? "clay-coin" : BoxIcon(next.Box)];
+            var count = SummaryText(track,"Count");
+            var fill = (RectTransform)track.Find("m_Fill");
+            bool animate = summaryMotion!=null && !Bag.bonusCoinsClaimed;
+            int initial = animate ? done-1 : done;
+            count.text = initial+" / "+span;
+            fill.sizeDelta = new Vector2(548f*initial/span,fill.sizeDelta.y);
+            if (!animate) return;
+
+            string previous = count.text, current = done+" / "+span;
+            summaryMotion.Insert(.2f, DOTween.To(()=> (float)initial, value=>
+            {
+                fill.sizeDelta = new Vector2(548f*value/span,fill.sizeDelta.y);
+                count.text = value>=done ? current : previous;
+            },done,.38f).SetEase(Ease.InOutSine));
+            if (complete)
+            {
+                summaryMotion.Append(prize.DOScale(1.28f,.15f).SetEase(Ease.OutQuad));
+                summaryMotion.Append(prize.DOScale(1f,.22f).SetEase(Ease.OutBack));
             }
         }
 

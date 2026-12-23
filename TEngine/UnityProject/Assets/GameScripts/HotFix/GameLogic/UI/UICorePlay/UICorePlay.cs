@@ -175,7 +175,7 @@ namespace GameLogic
             energyBar = new EnergyBar((RectTransform)_energyText.transform.parent,
                 FindChildComponent<RectTransform>(Header + "EnergyRoot/energy-icon"), _titleDesText.font);
             _tray = new ContainerTray((RectTransform)_header.parent,_titleDesText.font,traySkin);
-            _revivePopup = new ReviveSurface((RectTransform)_header.parent, _titleDesText.font,
+            _revivePopup = new ReviveSurface((RectTransform)_header.parent,
                 payCoins => ReviveAsync(payCoins).Forget(), () =>
                 {
                     if (_reviving) return;
@@ -202,7 +202,7 @@ namespace GameLogic
             if (_reviving || round?.State != ScrapRoundState.Full) return;
             if (payCoins && PropDefine.CoinCount < GameDefine.PropTipCoinCost)
             {
-                ShowResultTip(false, "金币不足");
+                ShowResultTip(false, LocalizationHelper.GetLocalText(LanguageKey.revive_no_coins));
                 return;
             }
             int version = OpenVersion;
@@ -214,7 +214,7 @@ namespace GameLogic
                     if (!AdSystem.IsAdAvailable(AdIds.Tip))
                     {
                         AdSystem.Preload(AdIds.Tip);
-                        ShowResultTip(false, "广告加载中，稍后再试");
+                        ShowResultTip(false, LocalizationHelper.GetLocalText(LanguageKey.recycle_loading));
                         return;
                     }
                     if (!await AdSystem.ShowRewardedAdAsync(AdIds.Tip)) return;
@@ -301,11 +301,18 @@ namespace GameLogic
             if (_scrapRound == null) return;
             var order = ConfigSystem.Instance.Tables.TbOrder.GetOrDefault(GameManager.Instance.Collection.activeOrder);
             _levelNameText.text = order != null ? order.Title : $"第 {GameManager.Instance.CurrentGamePlay.CurrentLevelId} 单";
-            bool full = _scrapRound.State == ScrapRoundState.Full;
-            _titleDesText.text = full ? "槽位已满" :
+            string status = _scrapRound.State == ScrapRoundState.Full ? LanguageKey.revive_full :
                 _scrapRound.Remaining == 0 && _scrapRound.BoxesLeft > 0
-                    ? $"待拾取 {_scrapRound.BoxesLeft}" : $"剩余 {_scrapRound.Remaining}";
-            _revivePopup.Show(full);
+                    ? LanguageKey.round_boxes_left : LanguageKey.round_remaining;
+            _titleDesText.text = string.Format(LocalizationHelper.GetLocalText(status),
+                status == LanguageKey.round_boxes_left ? _scrapRound.BoxesLeft : _scrapRound.Remaining);
+            _revivePopup.Show(_scrapRound);
+        }
+
+        internal override void OnLanguageChanged()
+        {
+            base.OnLanguageChanged();
+            if (_scrapRound != null) RefreshScrapHud();
         }
 
         private void RefreshText()

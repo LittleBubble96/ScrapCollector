@@ -55,11 +55,12 @@ namespace GameLogic
         void BuildPages(Transform library)
         {
             localeFont=library.Find("m_LocaleFont").GetComponent<TMP_Text>().font;
-            shop=Node(panel,"ShopRoot",450,800,900,1600);
+            shop=(RectTransform)panel.Find("m_ShopRoot");
+            BindShop();
             shop.gameObject.SetActive(false);
             tasks=Node(panel,"TaskRoot",450,800,900,1600);
             tasks.gameObject.SetActive(false);
-            // 三个二级页面共用背景。资源栏和底部导航始终在内容上方。
+            // 二级页面共用背景。资源栏和底部导航始终在内容上方。
             pageBase=Node(panel,"PageBaseRoot",450,800,900,1600);
             pageBase.SetAsFirstSibling();
             var pattern=Pic(pageBase,"Wallpaper","daily-pattern",450,800,900,1600);
@@ -84,6 +85,7 @@ namespace GameLogic
                 p.anchoredPosition=new Vector2(0,-800+offset);
             // 长屏把额外高度分配给行间距，不拉长格子、图标和字体。
             rowSpace=Mathf.Min(360,extra+offset);
+            ResizeShop(extra+offset);
             SpaceRows();
         }
 
@@ -120,6 +122,8 @@ namespace GameLogic
             if(active==2) DrawWarehouse();
             if(active==3) DrawAlbum();
             if(active==4) DrawShop();
+            if(replaceMotion.Visible) RefreshReplaceText();
+            RefreshSummary();
         }
 
         void PageTitle(RectTransform p,string icon,string value,float y=188)
@@ -163,6 +167,7 @@ namespace GameLogic
             if(Daily.ResetIfNeeded(DateTime.Now))
             {
                 RefreshDaily();
+                RefreshSummary();
                 if(active==1) DrawTasks();
                 if(active==4) DrawShop();
             }

@@ -12,7 +12,6 @@ namespace GameLogic
         RectTransform shop;
         static readonly string[] shopKeys={"shop_parcel","shop_small","shop_large"};
         static readonly string[] adBoxes={K.ad_parcel_box,K.ad_small_safe,K.ad_large_safe};
-        static readonly string[] shopColors={"FFD4AB","D5EBC9","FFE49C"};
         AdPlacement Offer(string key)=>tables.TbAdPlacement.DataList.First(a=>a.Key==key);
         public string[] PageAds()=>tables.TbAdPlacement.DataList.Where(a=>a.Enabled)
             .Select(a=>a.AdId).Concat(new[]{AdIds.Tip,AdIds.DoubleReward})
@@ -65,29 +64,76 @@ namespace GameLogic
         }
 
         int displayedEnergyLeft;
+        RectTransform energyRow;
+        readonly RectTransform[] boxRows=new RectTransform[shopKeys.Length];
+
+        static TMPro.TMP_Text ShopLabel(Transform parent,string name) =>
+            parent.Find("m_"+name).GetComponent<TMPro.TMP_Text>();
+
+        void BindShop()
+        {
+            energyRow=(RectTransform)shop.Find("m_EnergyRoot");
+            Bind((RectTransform)energyRow.Find("m_Buy"),BuyEnergy);
+            Bind((RectTransform)energyRow.Find("m_Video"),()=>WatchEnergy().Forget());
+            for(int i=0;i<boxRows.Length;i++)
+            {
+                var ad=Offer(shopKeys[i]);
+                var row=boxRows[i]=(RectTransform)shop.Find("m_Product"+i+"Root");
+                row.Find("m_Icon").GetComponent<UnityEngine.UI.Image>().sprite=art[BoxIcon(ad.BoxId)];
+                Bind((RectTransform)row.Find("m_Video"),()=>
+                    WatchOffer(ad,()=>active==4,()=>GrantBoxes(ad),()=>{
+                        DrawShop();
+                        Notify(L(K.ad_stored));
+                    }).Forget());
+            }
+        }
+
+        void ResizeShop(float extra)
+        {
+            // Extend the sheet under the navigation bar. Keep controls at their design size.
+            var bg=(RectTransform)shop.Find("m_SheetRoot");
+            Place(bg,450,886+extra*.5f,850,1104+extra);
+            for(int i=0;i<boxRows.Length;i++)
+            {
+                float offset=extra*(i+1)/4;
+                Place(boxRows[i],450,840+i*198+offset,900,230);
+                var line=(RectTransform)shop.Find("m_Divider"+i);
+                Place(line,450,741+i*198+extra*(i+.5f)/4,796,4);
+            }
+        }
+
+        void BuyEnergy()
+        {
+            if(watching)return;
+            var rules=EnergySystem.Rules;
+            if(!EnergySystem.TryBuy())
+            {
+                Notify(L(K.recycle_coins)+" "+PropDefine.CoinCount+" / "+rules.EnergyCoinCost);
+                return;
+            }
+            GameFeedback.Energy();
+            Notify(Format(K.shop_energy_gain,rules.EnergyCoinReward));
+        }
+
+        void ShowShopOffer(RectTransform row,string title,string limitKey,int left,int limit)
+        {
+            ShopLabel(row,"Title").text=title;
+            ShopLabel(row,"Left").text=Format(limitKey,"<color=#479822>"+left,limit+"</color>");
+            var video=row.Find("m_Video");
+            video.gameObject.SetActive(left>0);
+            ShopLabel(video,"Label").text=L(K.shop_watch_claim);
+            var taken=ShopLabel(row,"Taken");
+            taken.gameObject.SetActive(left<=0);
+            taken.text=L(K.shop_limit);
+        }
+
         void DrawEnergyProduct()
         {
             var rules=EnergySystem.Rules;
-            var card=Pic(shop,"EnergyProduct","detail-base",450,560,781,211,true,"FFF1B8").rectTransform;
-            HideChildren(card);
-            Pic(card,"Icon","clay-energy",116,105,144,153);
-            Pic(card,"Line",null,221,105,3,130,false,"91543042");
-            Local(card,"Title",L(K.recycle_energy)+" +"+rules.EnergyCoinReward,369,68,262,42);
             displayedEnergyLeft=EnergyVideo.Left;
-            Pic(card,"VideoLimit","clay-video",273,139,42,40);
-            Local(card,"Left",Format(K.ad_available,displayedEnergyLeft,EnergyVideo.Offer.DailyLimit),392,139,194,29);
-            var buy=Pic(card,"ShopEnergyBuy","collection-action",636,60,234,84).rectTransform;
-            Pic(buy,"Coin","clay-coin",48,40,51,51);
-            Local(buy,"Price",rules.EnergyCoinCost.ToString(),143,40,125,36);
-            Bind(buy,()=>{
-                if(watching)return;
-                if(!EnergySystem.TryBuy()){Notify(L(K.recycle_coins)+" "+PropDefine.CoinCount+" / "+rules.EnergyCoinCost);return;}
-                GameFeedback.Energy();
-                Notify(L(K.recycle_energy)+" +"+rules.EnergyCoinReward);
-            });
-            if(displayedEnergyLeft>0)
-                VideoButton(card,"ShopEnergyAd","+"+EnergyVideo.Reward,636,151,234,()=>WatchEnergy().Forget());
-            else Local(card,"Taken",L(K.recycle_got),636,151,214,34,"78805F");
+            ShowShopOffer(energyRow,Format(K.shop_energy_gain,rules.EnergyCoinReward),
+                K.shop_video_left,displayedEnergyLeft,EnergyVideo.Offer.DailyLimit);
+            ShopLabel(energyRow.Find("m_Buy"),"Label").text=rules.EnergyCoinCost.ToString();
         }
 
         async UniTask WatchEnergy()
@@ -102,7 +148,7 @@ namespace GameLogic
                 if(result==EnergyVideo.Result.Granted)
                 {
                     GameFeedback.Energy();
-                    Notify(L(K.recycle_energy)+" +"+EnergyVideo.Reward);
+                    Notify(Format(K.shop_energy_gain,EnergyVideo.Reward));
                 }
                 else Notify(L(result==EnergyVideo.Result.Loading?K.recycle_loading:K.recycle_cancel));
             }
@@ -111,58 +157,44 @@ namespace GameLogic
 
         void DrawShop()
         {
-            HideChildren(shop);
             Daily.ResetIfNeeded(DateTime.Now);
-            PageTitle(shop,"nav-bag",L(K.recycle_shop),214);
-            Component<ShopAwning>(Node(shop,"Awning",450,301,849,101)).raycastTarget=false;
-            Local(shop,"Gifts",L(K.ad_daily_gifts),201,403,292,44);
-            Local(shop,"Reset",L(K.ad_midnight),684,403,304,32);
+            ShopLabel(shop.Find("m_AwningRoot"),"Title").text=L(K.recycle_shop);
+            ShopLabel(shop,"Reset").text=L(K.ad_midnight);
             DrawEnergyProduct();
-            for(int i=0;i<shopKeys.Length;i++)
+            for(int i=0;i<boxRows.Length;i++)
             {
                 var ad=Offer(shopKeys[i]);
-                var card=Pic(shop,"Product"+i+"Root","detail-base",450,790+i*219,781,196,true,shopColors[i]).rectTransform;
-                HideChildren(card);
-                if(ad.BoxId==3)
-                {
-                    Pic(card,"SparkA","col-star",40,31,29,29);
-                    Pic(card,"SparkB","col-star",194,155,24,24);
-                }
-                Pic(card,"Icon",BoxIcon(ad.BoxId),116,95,151,148);
-                Pic(card,"Line",null,221,95,3,120,false,"91543042");
-                Local(card,"Title",L(adBoxes[ad.BoxId-1]),369,61,263,42);
-                int left=Daily.Remaining(ad);
-                Local(card,"Left",Format(K.ad_available,left,ad.DailyLimit),369,130,263,30);
-                if(left>0)
-                    VideoButton(card,"ShopAd"+i,L(K.recycle_claim),636,95,234,
-                        ()=>WatchOffer(ad,()=>active==4,()=>GrantBoxes(ad),()=>{
-                            DrawShop(); Notify(L(K.ad_stored));
-                        }).Forget());
-                else Local(card,"Taken",L(K.recycle_got),636,95,214,34,"78805F");
+                ShowShopOffer(boxRows[i],L(adBoxes[ad.BoxId-1]),K.ad_available,
+                    Daily.Remaining(ad),ad.DailyLimit);
             }
-
         }
 
-        void DrawOrderOffer(RectTransform p,int y)
+        void DrawOrderOffer(RectTransform p)
         {
-            bool coins=Bag.bonusCoins>0;
-            var ad=Offer(coins?"order_coins":"order_parcel");
-            bool ready=!Bag.bonusCoinsClaimed && Daily.Remaining(ad)>0;
-            int amount=Bag.bonusCoins;
-            if(coins)
+            Daily.ResetIfNeeded(DateTime.Now);
+            int amount = Bag.bonusCoins;
+            bool coins = amount>0;
+            var ad = Offer(coins ? "order_coins" : "order_parcel");
+            bool ready = !Bag.bonusCoinsClaimed && Daily.Remaining(ad)>0;
+            var icon = p.Find("m_Icon").GetComponent<UnityEngine.UI.Image>();
+            var value = SummaryText(p,"Value");
+            var video = (RectTransform)p.Find("m_VideoRoot");
+            var notice = SummaryText(p,"Notice");
+            icon.gameObject.SetActive(ready);
+            value.gameObject.SetActive(ready);
+            video.gameObject.SetActive(ready);
+            notice.gameObject.SetActive(!ready);
+            string reward = coins ? Format(K.summary_gold,amount*ad.Amount) : L(adBoxes[ad.BoxId-1])+" ×"+ad.Amount;
+            if (!ready)
             {
-                Pic(p,"Coin","clay-coin",ready?188:312,y,84,84);
-                Local(p,"CoinValue","+"+(Bag.bonusCoinsClaimed?amount*(1+ad.Amount):amount),ready?311:439,y,156,52);
+                notice.text = Bag.bonusCoinsClaimed ? Format(K.summary_claimed,reward) : L(K.summary_limit);
+                return;
             }
-            else if(ready)
-            {
-                Pic(p,"ParcelBonus",BoxIcon(ad.BoxId),172,y,90,82);
-                Local(p,"ParcelCount",L(adBoxes[ad.BoxId-1])+" ×"+ad.Amount,319,y,190,33);
-            }
-            else Text(p,"Bonus",Format(K.ad_cycle,Rules.Cycle-Bag.wins%Rules.Cycle),395,y,690,34);
-            if(!ready)return;
-            int wins=Bag.wins;
-            VideoButton(p,"ExtraCoinsRoot",coins?Format(K.recycle_extra_coins,amount*ad.Amount):L(K.ad_order_gift),550,y,267,
+            icon.sprite = art[coins ? "clay-coin" : BoxIcon(ad.BoxId)];
+            value.text = reward;
+            SummaryText(video,"Label").text = L(K.ad_order_gift);
+            int wins = Bag.wins;
+            Bind(video,
                 ()=>WatchOffer(ad,()=>Bag.pendingSummary && Bag.wins==wins && !Bag.bonusCoinsClaimed,()=>{
                     Bag.bonusCoinsClaimed=true;
                     if(coins)
@@ -175,7 +207,7 @@ namespace GameLogic
                         GrantBoxes(ad);
                         Bag.lastBoxCount+=ad.Amount;
                     }
-                },ShowPending).Forget());
+                },RefreshSummary).Forget());
         }
 
         bool CanDrawExtra()=>opening!=null && !opening.extraDraw && Daily.Remaining(Offer("extra_draw"))>0;

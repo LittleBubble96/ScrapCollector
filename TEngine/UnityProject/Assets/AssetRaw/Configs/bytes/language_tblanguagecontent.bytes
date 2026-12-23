@@ -1,4 +1,4 @@
-��select_language_ch中文中文select_language_enEnglishEnglishback_btn返回Back
+��select_language_ch中文中文select_language_enEnglishEnglishback_btn返回Back
 submit_btn提交Submitstart_game_btn开始游戏Startnext_level_btn	下一关
 Next Levellevel_title第{0}关-{1}Level {0}-{1}home_social社交Social
 home_share考考好友Challenge Friendshome_setting设置Settingsetting_title设置SETTINGsetting_music音乐MUSICsetting_sfx音效SFXsetting_notify通知NOTIFICATIONsetting_language语言LANGUAGEsetting_version当前版本:{0}Version:{0}finish_reward奖励REWARDfinish_title关卡胜利Victoryfinish_share考考好友Challenge Friendsfinish_completeAllTitle抱歉Sorry
@@ -36,4 +36,9 @@ Open boxesad_next继续订单
 Next order
 ad_summary订单完成Order completead_wins累计完成 {0} 单Orders completed: {0}	ad_no_box本单未发现箱子No boxes found	ad_stored已入仓库In warehousead_cycle#再完成 {0} 单可得大保险箱 {0} more orders for a Large Safead_loot开箱收获Box rewardsad_take收下藏品Collectad_all全部揭晓
 Reveal allad_found获得 {0} 件藏品Items found: {0}
-ad_looking正在搜寻 {0}/{1}Searching {0}/{1}
+ad_looking正在搜寻 {0}/{1}Searching {0}/{1}shop_video_left广告剩余 {0}/{1}Ads left {0}/{1}shop_watch_claim看广告领取Watch adshop_energy_gain体力 +{0}Energy +{0}
+shop_limit今日已领完Limit reachedorder_replace_title确定重新接单？Start a new order?order_picked!本单已拾取，通关后入库&Finish this order to keep these items.
+order_loss!重新接单将失去这些物品$Starting over will lose these items.order_resume继续游戏Resumeorder_no_cost不扣体力No energy costorder_replace确认重新接单Start new orderrevive_full槽位已满
+Slots fullrevive_progress 还剩 {0} 件，继续加油！{0} items left. Keep going!revive_return#复活后退回槽位最后 {0} 件$Return the last {0} items to the binrevive_retry#退回最后 {0} 件，继续本单*Return the last {0} items and keep playingrevive_coins{0}金币复活Revive for {0} coinsrevive_video看广告复活Watch ad to reviverevive_orders重新选择订单Choose another orderrevive_no_coins金币不足Not enough coinsround_remaining
+剩余 {0}	Left: {0}round_boxes_left待拾取 {0}Boxes left: {0}summary_loot本单收获Order rewardssummary_next再完成 {0} 单获得 {1}{0} more to earn {1}summary_gold
+{0} 金币	{0} coinssummary_bonus第 {0} 单奖励：{1}Order {0} bonus: {1}summary_claimed已额外领取 {0}Bonus claimed: {0}summary_all本单物品已全部回收All items recycledsummary_limit今日额外奖励已领完All daily bonuses claimedsummary_lane街角小巷Corner Alleysummary_market旧货市场Flea Marketsummary_street沿街商铺Street Shopssummary_depot仓库清场Warehouse Clearancesummary_easy简单Easysummary_hard困难Hardsummary_expert超难Expertsummary_extreme绝难Extreme

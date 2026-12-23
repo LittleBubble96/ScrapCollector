@@ -1,5 +1,7 @@
 using System;
 using K = GameLogic.Localization.LanguageKey;
+using GameLogic.Localization;
+using GameLogic.GamePlay.CorePlay;
 using System.Collections.Generic;
 using System.Linq;
 using DG.Tweening;
@@ -227,57 +229,83 @@ namespace GameLogic
     internal sealed class ReviveSurface : ClaySurface
     {
         readonly PopupMotion popup = new PopupMotion();
-        readonly RectTransform overlay;
-        readonly RectTransform card;
+        readonly RectTransform overlay, card, picked, illustration;
+        readonly RectTransform[] boxes = new RectTransform[3];
+        readonly int[] counts = new int[3];
+        readonly TMP_Text title, progress, note, hint, coin, video, reselect;
 
-        public ReviveSurface(RectTransform parent, TMP_FontAsset labelFont, Action<bool> revive, Action orders)
+        public ReviveSurface(RectTransform parent, Action<bool> revive, Action orders)
         {
-            font = labelFont;
-            LoadArt(parent.Find("m_ClayArt"));
-            overlay = Node(parent,"ReviveRoot",0,0,0,0);
-            overlay.anchorMin = Vector2.zero;
-            overlay.anchorMax = Vector2.one;
-            overlay.anchoredPosition = Vector2.zero;
-            var shade = Pic(overlay,"Shade",null,0,0,0,0,false,"160F0BBF");
-            shade.rectTransform.anchorMin = Vector2.zero;
-            shade.rectTransform.anchorMax = Vector2.one;
-            shade.raycastTarget = true;
+            overlay = (RectTransform)parent.Find("m_ReviveRoot");
+            overlay.SetAsLastSibling();
+            card = (RectTransform)overlay.Find("m_CardRoot");
+            illustration = (RectTransform)card.Find("m_ReturnRoot");
+            picked = (RectTransform)card.Find("m_PickedRoot");
+            for (int i = 0; i < boxes.Length; i++)
+                boxes[i] = (RectTransform)picked.Find("m_Box" + (i + 1) + "Root");
 
-            card = Node(overlay,"CardRoot",0,0,790,744);
-            card.anchorMin = card.anchorMax = Vector2.one * .5f;
-            card.anchoredPosition = Vector2.down * 32;
-            DrawPanel(card,"槽位已满",744);
-            Pic(card,"Bottle","glass-green",302,163,84,115).rectTransform.localEulerAngles = Vector3.forward * 25;
-            Pic(card,"Corn","corn",395,141,103,116);
-            Pic(card,"Pet","pet",492,163,88,122).rectTransform.localEulerAngles = Vector3.back * 26;
-            Pic(card,"Bin","clay-bin",395,298,200,113);
-            Pic(card,"Arrow","clay-down",395,239,78,72);
-            Text(card,"Hint","退回最后3件，继续本单",395,397,710,44);
-            Choice("Coin","collection-action","clay-coin",GameDefine.PropTipCoinCost+"金币复活",204,()=>revive(true));
-            Choice("Ad","clay-green","clay-video","看广告复活",586,()=>revive(false));
-            var change = Pic(card,"Orders","clay-secondary",395,648,380,95,true);
-            Text(change.rectTransform,"Label","重新选择订单",190,45,350,39);
-            Bind(change.rectTransform,orders);
+            title = card.Find("m_Title").GetComponent<TMP_Text>();
+            progress = picked.Find("m_Progress").GetComponent<TMP_Text>();
+            note = picked.Find("m_Note").GetComponent<TMP_Text>();
+            var actions = card.Find("m_ActionsRoot");
+            hint = actions.Find("m_Hint").GetComponent<TMP_Text>();
+            TMP_Text Choice(string path, Action click)
+            {
+                var button = (RectTransform)actions.Find(path);
+                Bind(button, click);
+                return button.Find("m_Label").GetComponent<TMP_Text>();
+            }
+            coin = Choice("m_CoinRoot", () => revive(true));
+            video = Choice("m_AdRoot", () => revive(false));
+            reselect = Choice("m_OrdersRoot", orders);
             overlay.gameObject.SetActive(false);
-        }
-
-        void Choice(string name,string skin,string icon,string label,float x,Action action)
-        {
-            var r = Pic(card,name,skin,x,516,354,117,true).rectTransform;
-            Pic(r,"Icon",icon,63,55,66,66);
-            Text(r,"Label",label,217,54,241,37,name=="Ad"?"364710":Brown);
-            Bind(r,action);
         }
 
         public void Resize(Vector2 size)
         {
-            popup.Resize(Mathf.Min(size.x / 900f, size.y / 930f));
+            popup.Resize(Mathf.Min(size.x / 900f, size.y / 1080f));
         }
 
-        public void Show(bool visible)
+        public void Show(ScrapRound round)
         {
-            if (visible) popup.Open(overlay, card);
-            else popup.Close();
+            if (round.State != ScrapRoundState.Full)
+            {
+                popup.Close();
+                return;
+            }
+
+            Array.Clear(counts, 0, counts.Length);
+            int kinds = 0;
+            foreach (int id in round.PickedBoxes)
+                if (id > 0 && id <= counts.Length && ++counts[id - 1] == 1) kinds++;
+
+            bool hasBoxes = kinds > 0;
+            card.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, hasBoxes ? 884 : 744);
+            illustration.gameObject.SetActive(!hasBoxes);
+            picked.gameObject.SetActive(hasBoxes);
+            string L(string key) => LocalizationHelper.GetLocalText(key);
+            title.text = L(K.revive_full);
+            if (hasBoxes)
+            {
+                progress.text = string.Format(L(K.revive_progress), "<color=#E65D1A>" + round.Remaining + "</color>");
+                note.text = L(K.order_picked);
+                int column = 0;
+                for (int i = 0; i < boxes.Length; i++)
+                {
+                    var slot = boxes[i];
+                    slot.gameObject.SetActive(counts[i] > 0);
+                    if (counts[i] == 0) continue;
+                    slot.anchoredPosition = new Vector2(225 * (column++ - (kinds - 1) * .5f), slot.anchoredPosition.y);
+                    slot.Find("m_Count").GetComponent<TMP_Text>().text = "×" + counts[i];
+                }
+            }
+            int returned = Math.Min(ScrapRound.MatchCount, round.Slots.Count);
+            hint.text = string.Format(L(hasBoxes ? K.revive_return : K.revive_retry),
+                hasBoxes ? "<color=#4B9013>" + returned + "</color>" : returned.ToString());
+            coin.text = string.Format(L(K.revive_coins), GameDefine.PropTipCoinCost);
+            video.text = L(K.revive_video);
+            reselect.text = L(K.revive_orders);
+            popup.Open(overlay, card);
         }
         public void Close(Action done) => popup.Close(done);
         public void Reset() => popup.Reset();
@@ -460,6 +488,7 @@ namespace GameLogic
             transition=0;
             home.gameObject.SetActive(tab==0);
             pageBase.gameObject.SetActive(tab!=0);
+            sheet.gameObject.SetActive(tab!=4);
             tasks.gameObject.SetActive(tab==1);
             if(tab==1) { signing=false; DrawTasks(); }
             play.gameObject.SetActive(tab==0);

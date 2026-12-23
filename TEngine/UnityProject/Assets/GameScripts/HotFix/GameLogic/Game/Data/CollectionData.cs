@@ -18,6 +18,19 @@ namespace GameLogic.Data
         public bool containersRolled;
         // 每件物品原桶内的 X、Y、旋转、缩放。槽内物件移回时也需要这些数据。
         public float[] poses;
+
+        // 容器占用棋盘末尾的连续位置。旧存档可能尚未生成容器。
+        internal IEnumerable<int> PickedBoxIds()
+        {
+            if (containerTypes == null || elements == null || collected == null ||
+                collected.Length != elements.Length || containerTypes.Length > elements.Length)
+                yield break;
+
+            int first = elements.Length - containerTypes.Length;
+            for (int i = 0; i < containerTypes.Length; i++)
+                if (collected[first + i] && containerTypes[i] > 0)
+                    yield return containerTypes[i];
+        }
     }
 
     [Serializable]
