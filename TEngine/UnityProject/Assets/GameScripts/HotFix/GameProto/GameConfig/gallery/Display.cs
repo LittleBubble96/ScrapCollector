@@ -14,7 +14,7 @@ namespace GameConfig.gallery
 {
 public sealed partial class Display : Luban.BeanBase
 {
-    public Display(ByteBuf _buf)
+    public Display(ByteBuf _buf) 
     {
         Id = _buf.ReadInt();
         CollectibleId = _buf.ReadInt();
@@ -55,7 +55,7 @@ public sealed partial class Display : Luban.BeanBase
     public readonly string Motion;
     public readonly float Amplitude;
     public readonly float Speed;
-
+   
     public const int __ID__ = -1490762234;
     public override int GetTypeId() => __ID__;
 

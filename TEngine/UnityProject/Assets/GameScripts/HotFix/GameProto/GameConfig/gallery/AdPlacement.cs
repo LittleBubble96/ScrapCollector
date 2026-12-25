@@ -14,7 +14,7 @@ namespace GameConfig.gallery
 {
 public sealed partial class AdPlacement : Luban.BeanBase
 {
-    public AdPlacement(ByteBuf _buf)
+    public AdPlacement(ByteBuf _buf) 
     {
         Id = _buf.ReadInt();
         Key = _buf.ReadString();
@@ -39,7 +39,7 @@ public sealed partial class AdPlacement : Luban.BeanBase
     public readonly string Reward;
     public readonly int BoxId;
     public readonly int Amount;
-
+   
     public const int __ID__ = -1354266298;
     public override int GetTypeId() => __ID__;
 

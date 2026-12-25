@@ -16,12 +16,12 @@ public partial class TbDisplay
 {
     private readonly System.Collections.Generic.Dictionary<int, gallery.Display> _dataMap;
     private readonly System.Collections.Generic.List<gallery.Display> _dataList;
-
+    
     public TbDisplay(ByteBuf _buf)
     {
         _dataMap = new System.Collections.Generic.Dictionary<int, gallery.Display>();
         _dataList = new System.Collections.Generic.List<gallery.Display>();
-
+        
         for(int n = _buf.ReadSize() ; n > 0 ; --n)
         {
             gallery.Display _v;

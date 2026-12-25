@@ -16,12 +16,12 @@ public partial class TbAdPlacement
 {
     private readonly System.Collections.Generic.Dictionary<int, gallery.AdPlacement> _dataMap;
     private readonly System.Collections.Generic.List<gallery.AdPlacement> _dataList;
-
+    
     public TbAdPlacement(ByteBuf _buf)
     {
         _dataMap = new System.Collections.Generic.Dictionary<int, gallery.AdPlacement>();
         _dataList = new System.Collections.Generic.List<gallery.AdPlacement>();
-
+        
         for(int n = _buf.ReadSize() ; n > 0 ; --n)
         {
             gallery.AdPlacement _v;
