@@ -191,36 +191,158 @@ namespace GameLogic
             ShowOrders();
         }
 
+        RectTransform ordersCard;
+        int newOrderId;
+        static readonly string[] tierColors = { "75BC31", "3985E8", "9C4DCE", "E6483C" };
+        static readonly string[] orderLevels = { K.summary_easy, K.summary_hard, K.summary_expert, K.summary_extreme };
+
         public void ShowOrders()
         {
-            if(Bag.HasRewards){ShowPending();return;}
-            if(Bag.activeOrder>0) selected=Bag.activeOrder;
+            if (Bag.HasRewards) { ShowPending(); return; }
+            bool reset = Daily.ResetIfNeeded(DateTime.Now);
+            bool changed = Bag.EnsureOffers(tables);
+            // 只在首次打开时消费未读状态，本次弹窗内重绘仍保留角标。
+            newOrderId = Bag.unseenOrderId;
+            Bag.unseenOrderId = 0;
+            if (changed || reset || newOrderId != 0) Save?.Invoke();
+            BeginDialog();
+            ordersCard = (RectTransform)modal.Find("m_OrdersRoot");
+            ordersCard.SetAsLastSibling();
+            ordersCard.gameObject.SetActive(true);
+            Bind((RectTransform)ordersCard.Find("m_Close"), () => { if (!watching) HideModal(); });
+            Bind((RectTransform)ordersCard.Find("m_AcceptRoot"), AcceptOrder);
+            Bind((RectTransform)ordersCard.Find("m_RefreshRoot"), RefreshOffers);
+            var overlay = (RectTransform)ordersCard.Find("m_HelpOverlayRoot");
+            Bind(overlay, () => overlay.gameObject.SetActive(false));
+            Resize();
             DrawOrders();
+            dialogMotion.Open(modal, ordersCard);
+            int index = Array.IndexOf(Bag.orderOffers,newOrderId);
+            if (index >= 0)
+            {
+                var row = ordersCard.Find("m_Row"+index+"Root");
+                var badge = row.Find("m_NewRoot");
+                badge.DOScale(1f,.28f).From(.72f).SetDelay(.16f).SetEase(Ease.OutBack).SetUpdate(true).SetLink(badge.gameObject);
+                var image = row.GetComponent<UnityEngine.UI.Image>();
+                image.DOColor(image.color,.5f).From(ColorOf("FFEA93")).SetUpdate(true).SetLink(row.gameObject);
+            }
         }
+
+        bool OrdersVisible => ordersCard && ordersCard.gameObject.activeInHierarchy && dialogMotion.Visible;
 
         void DrawOrders()
         {
-            var p=Dialog("Orders","选择订单",1180);
-            int row=0;
-            foreach(var order in tables.TbOrder.DataList)
+            var ids = Bag.orderOffers;
+            if (!ids.Contains(selected)) selected = ids.FirstOrDefault();
+            ordersCard.Find("m_HelpOverlayRoot").gameObject.SetActive(false);
+            SummaryText(ordersCard,"Title").text = L(K.orders_choose);
+            for (int i=0; i<CollectionData.OfferCount; i++)
             {
-                int id=order.Id;
-                var r=Pic(p,"Order"+id+"Root","collection-frame",395,216+row++*201,668,181,true,
-                    selected==id?"FFCB54":"FFE7B5").rectTransform;
-                Text(r,"Name",order.Title,150,59,258,39);
-                Text(r,"Difficulty",order.Difficulty,544,59,165,34,Inks[Mathf.Clamp(id,1,4)]);
-                Text(r,"Pieces",order.PieceCount+" 件",106,126,152,31);
-                void Chance(int type, int percent, int x)
-                {
-                    Pic(r,"Container"+type,BoxIcon(type),x,124,58,57);
-                    Text(r,"Chance"+type,percent+"%",x+73,125,86,28);
-                }
-                Chance(1,order.Parcel,208);
-                Chance(2,order.Safe,364);
-                Chance(3,order.LargeSafe,518);
-                Bind(r,()=>{selected=id;DrawOrders();});
+                var row = (RectTransform)ordersCard.Find("m_Row"+i+"Root");
+                row.gameObject.SetActive(i<ids.Length);
+                if (i>=ids.Length) continue;
+                var order = tables.TbOrder.Get(ids[i]);
+                int index = i;
+                bool chosen = order.Id == selected;
+                var background = row.GetComponent<UnityEngine.UI.Image>();
+                background.DOKill();
+                background.color = ColorOf(chosen ? "FFDE70" : "FFF9ED");
+                row.Find("m_Tick").gameObject.SetActive(chosen);
+                row.Find("m_Ring").gameObject.SetActive(!chosen);
+                row.Find("m_Inner").gameObject.SetActive(!chosen);
+                bool isNew = order.Id == newOrderId;
+                var badge = (RectTransform)row.Find("m_NewRoot");
+                badge.DOKill();
+                badge.localScale = Vector3.one;
+                badge.gameObject.SetActive(isNew);
+                if (isNew) SummaryText(badge,"Label").text = L(K.orders_new);
+                var title = SummaryText(row,"Name");
+                title.text = L(order.TitleKey);
+                // 左边缘不动，给长名称和 NEW 留出互不重叠的区域。
+                title.fontSizeMin = isNew ? 16f : 25.85f;
+                Place(title.rectTransform,isNew ? 233 : 265,55,isNew ? 238 : 302,68);
+                SummaryText(row,"Items").text = Format(K.orders_items,order.PieceCount);
+                var high = row.Find("m_HighRoot");
+                high.gameObject.SetActive(order.IsHighReward);
+                SummaryText(high,"Label").text = L(K.orders_high);
+                var tier = row.Find("m_TierRoot");
+                tier.GetComponent<UnityEngine.UI.Image>().color = ColorOf(tierColors[order.Tier-1]);
+                SummaryText(tier,"Label").text = L(orderLevels[order.Tier-1]);
+                var help = (RectTransform)row.Find("m_HelpRoot");
+                SummaryText(help,"Label").text = "?";
+                Bind(help, () => ShowOrderOdds(index,order));
+                Bind(row, () => { if (!watching) { selected=order.Id; DrawOrders(); } });
             }
-            Btn(p,"Accept","接取订单   -"+Rules.Cost+" 体力",395,1043,568,125,AcceptOrder);
+
+            var accept = ordersCard.Find("m_AcceptRoot");
+            accept.GetComponent<UnityEngine.UI.Button>().interactable = selected>0;
+            SummaryText(accept,"Label").text = L(K.orders_accept);
+            SummaryText(accept,"Cost").text = "-"+Rules.Cost;
+            var button = ordersCard.Find("m_RefreshRoot");
+            int left = Rules.FreeRefreshes-Daily.orderRefreshes;
+            bool free = left>0;
+            button.Find("m_Arrows").gameObject.SetActive(free);
+            button.Find("m_Video").gameObject.SetActive(!free);
+            var label = SummaryText(button,"Label");
+            label.text = L(free ? K.orders_free : K.orders_ad);
+            label.rectTransform.anchoredPosition = new Vector2(37,free ? -42 : -63);
+            var count = SummaryText(button,"Count");
+            count.gameObject.SetActive(free);
+            count.text = left+"/"+Rules.FreeRefreshes;
+        }
+
+        void ShowOrderOdds(int index, Order order)
+        {
+            if (watching) return;
+            var overlay = ordersCard.Find("m_HelpOverlayRoot");
+            var bubble = (RectTransform)overlay.Find("m_BubbleRoot");
+            var tail = (RectTransform)bubble.Find("m_Tail");
+            bool below = index<2;
+            var help = ordersCard.Find("m_Row"+index+"Root/m_HelpRoot/m_Disc");
+            var point = overlay.InverseTransformPoint(help.position);
+            float x = Mathf.Min(point.x-256,ordersCard.rect.width/2-bubble.rect.width/2-10);
+            bubble.anchoredPosition = new Vector2(x,point.y-overlay.GetComponent<RectTransform>().rect.yMax+(below ? -305 : 250));
+            tail.localScale = new Vector3(1,below ? 1 : -1,1);
+            tail.anchoredPosition = new Vector2(point.x-x,below ? 15 : -bubble.rect.height-15);
+            SummaryText(bubble,"Title").text = Format(K.orders_rates,L(order.TitleKey));
+            SummaryText(bubble,"Note").text = L(K.orders_note);
+            int[] rates = { order.Parcel,order.Safe,order.LargeSafe };
+            for (int i=0; i<rates.Length; i++)
+            {
+                var slot = bubble.Find("m_Box"+i+"Root");
+                SummaryText(slot,"Name").text = L(adBoxes[i]);
+                SummaryText(slot,"Rate").text = rates[i]+"%";
+            }
+            overlay.gameObject.SetActive(true);
+        }
+
+        void ApplyRefreshedOffers(int[] next)
+        {
+            newOrderId = 0;
+            Bag.orderOffers = next;
+        }
+
+        void RefreshOffers()
+        {
+            if (watching || !OrdersVisible || replaceMotion.Visible) return;
+            Daily.ResetIfNeeded(DateTime.Now);
+            var previous = Bag.orderOffers;
+            var next = Bag.RollRefresh(tables);
+            if (next==null) { Notify(L(K.orders_unavailable)); return; }
+            if (Daily.orderRefreshes < Rules.FreeRefreshes)
+            {
+                Daily.orderRefreshes++;
+                ApplyRefreshedOffers(next);
+                Save?.Invoke();
+                DrawOrders();
+                return;
+            }
+
+            // 只允许当前列表对应的激励回调提交，跨日不扣新一天的免费次数。
+            int activeOrder = Bag.activeOrder;
+            WatchOffer(Offer("order_refresh"),
+                () => OrdersVisible && Bag.orderOffers==previous && Bag.activeOrder==activeOrder,
+                () => ApplyRefreshedOffers(next), DrawOrders).Forget();
         }
 
         readonly PopupMotion replaceMotion = new PopupMotion();
@@ -237,7 +359,7 @@ namespace GameLogic
 
         void AcceptOrder()
         {
-            if(!dialogMotion.Visible || replaceMotion.Visible || !HasOrderEnergy()) return;
+            if(watching || !OrdersVisible || !Bag.orderOffers.Contains(selected) || replaceMotion.Visible || !HasOrderEnergy()) return;
             int order=selected;
             var board=Bag.activeOrder>0 ? Bag.board : null;
             var stacks=board?.PickedBoxIds().Where(id=>id<=adBoxes.Length).GroupBy(id=>id).OrderBy(g=>g.Key).ToArray();
@@ -343,8 +465,6 @@ namespace GameLogic
             dialogMotion.Open(modal, card);
         }
 
-        static readonly string[] summaryNames = { K.summary_lane, K.summary_market, K.summary_street, K.summary_depot };
-        static readonly string[] summaryLevels = { K.summary_easy, K.summary_hard, K.summary_expert, K.summary_extreme };
         Sequence summaryMotion;
 
         static TMP_Text SummaryText(Transform parent, string name) => parent.Find("m_"+name).GetComponent<TMP_Text>();
@@ -361,9 +481,11 @@ namespace GameLogic
             summaryMotion?.Kill();
             if (animate)
                 summaryMotion = DOTween.Sequence().SetUpdate(true).SetLink(card.gameObject).OnKill(()=>summaryMotion=null);
-            int order = Mathf.Clamp(Bag.lastOrder, 1, summaryNames.Length)-1;
+            var finished = tables.TbOrder.GetOrDefault(Bag.lastOrder);
+            int tier = (finished?.Tier ?? 1)-1;
             SummaryText(card,"Title").text = L(K.ad_summary);
-            SummaryText(card,"Order").text = L(summaryNames[order])+" / <color=#"+Inks[order==3 ? 4 : order]+">"+L(summaryLevels[order])+"</color>";
+            SummaryText(card,"Order").text = finished==null ? Format(K.ad_wins,Bag.wins) :
+                L(finished.TitleKey)+" / <color=#"+Inks[tier==3 ? 4 : tier]+">"+L(orderLevels[tier])+"</color>";
             int n = Mathf.Clamp(Bag.lastBoxCount, 0, Bag.boxes.Count);
             DrawSummaryLoot(card, n);
             DrawSummaryProgress(card, n);

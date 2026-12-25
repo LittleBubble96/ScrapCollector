@@ -200,7 +200,7 @@ namespace GameLogic
         public bool ChangingOrder => _isStartingLevel;
         public UniTask StartOrder(int id)
         {
-            if (id <= 0 || Collection.HasRewards)
+            if (id <= 0 || Collection.HasRewards || Collection.orderOffers == null || Array.IndexOf(Collection.orderOffers, id) < 0)
                 return UniTask.CompletedTask;
             return StartCorePlay(id, "order", isOrder: true);
         }
@@ -216,7 +216,7 @@ namespace GameLogic
         {
             if (_isStartingLevel || (!isOrder && (Collection.activeOrder > 0 || !IsLevelUnlocked(levelId)))) return;
             if (isOrder && ConfigSystem.Instance.Tables.TbOrder.GetOrDefault(levelId) == null) return;
-            // 订单 ID 代表档位。选单确认一律新开，只有主页继续游戏才读取旧局。
+            // 订单 ID 对应具体订单。选单确认一律新开，只有主页继续游戏才读取旧局。
             int previousOrder = Collection.activeOrder;
             var previousBoard = Collection.board;
             bool charge = isOrder && entry != "resume";
@@ -272,6 +272,7 @@ namespace GameLogic
                 ? _corePlayGamePlay.BeginOrder(Collection, entry)
                 : _corePlayGamePlay.BeginLevel(levelId, _cacheManager.CorePlayRestore, entry);
             if (!loaded) return false;
+            if (isOrder && entry == "order") Collection.ReplaceAccepted(ConfigSystem.Instance.Tables,levelId);
             if (!_corePlayGamePlay.IsGameOver()) SaveGameProgress();
             return true;
         }

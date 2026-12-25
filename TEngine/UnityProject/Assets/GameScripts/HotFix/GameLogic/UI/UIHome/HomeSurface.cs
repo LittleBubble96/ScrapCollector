@@ -353,9 +353,9 @@ namespace GameLogic
             decor=Node(home,"DisplayRoot",450,747,900,1600);
             header=Node(panel,"HeaderRoot",450,75,900,150);
             Bind(Pic(header,"Settings","clay-settings",63,76,86,86).rectTransform,()=>Settings?.Invoke());
-            play=Btn(home,"Order","接取订单",450,1298,512,134,OpenOrders);
+            play=Btn(home,"Order",L(K.orders_accept),450,1298,512,134,OpenOrders);
             reselect=Pic(home,"ReselectRoot","clay-stat",665,1298,350,108,true).rectTransform;
-            Text(reselect,"Label","重新选择订单",175,52,310,40);
+            Text(reselect,"Label",L(K.revive_orders),175,52,310,40);
             Bind(reselect,ShowOrders);
             album=Node(panel,"AlbumRoot",450,800,900,1600);
             nav=Node(panel,"NavRoot",450,1480,900,240);
@@ -550,7 +550,8 @@ namespace GameLogic
             reselect.gameObject.SetActive(active==0 && resume);
             float width=resume ? 400 : 512;
             Place(play,resume ? 260 : 450,-play.anchoredPosition.y,width,134);
-            Local(play,"Label",resume?"继续游戏":"接取订单",width/2,59,width-50,51);
+            Local(play,"Label",L(resume ? K.order_resume : K.orders_accept),width/2,59,width-50,51);
+            Local(reselect,"Label",L(K.revive_orders),175,52,310,40);
             RenderDisplay();
         }
 

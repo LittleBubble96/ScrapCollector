@@ -292,7 +292,7 @@
                 deletePath = outputPath;
             }
 
-            if (createNew && File.Exists(deletePath))
+            if (createNew && !Config.enableV2 && File.Exists(deletePath))
             {
                 AssetDatabase.DeleteAsset(deletePath);
             }
@@ -430,7 +430,7 @@
             {
                 var settings = atlasImporter.GetPlatformSettings(platform);
                 if (settings == null) return;
-                ;
+                settings.maxTextureSize = 1024;
                 settings.overridden = true;
                 settings.format = format;
                 settings.compressionQuality = Config.compressionQuality;
@@ -450,6 +450,10 @@
                 enableAlphaDilation = true
             };
             atlasImporter.packingSettings = packingSettings;
+            atlasImporter.includeInBuild = true;
+            var defaults = atlasImporter.GetPlatformSettings("DefaultTexturePlatform");
+            defaults.maxTextureSize = 1024;
+            atlasImporter.SetPlatformSettings(defaults);
         }
 #else
         private static void ConfigureAtlasV2Settings(SpriteAtlasAsset spriteAtlasAsset)

@@ -8,7 +8,7 @@
 namespace GameLogic.Localization
 {
     /// <summary>
-    /// 多语言 Key 常量类（共 254 个 Key）。
+    /// 多语言 Key 常量类（共 280 个 Key）。
     /// </summary>
     public static class LanguageKey
     {
@@ -266,5 +266,31 @@ namespace GameLogic.Localization
         public const string summary_hard = "summary_hard";
         public const string summary_expert = "summary_expert";
         public const string summary_extreme = "summary_extreme";
+        public const string orders_choose = "orders_choose";
+        public const string orders_items = "orders_items";
+        public const string orders_high = "orders_high";
+        public const string orders_accept = "orders_accept";
+        public const string orders_free = "orders_free";
+        public const string orders_ad = "orders_ad";
+        public const string orders_rates = "orders_rates";
+        public const string orders_note = "orders_note";
+        public const string orders_unavailable = "orders_unavailable";
+        public const string orders_site_5 = "orders_site_5";
+        public const string orders_site_6 = "orders_site_6";
+        public const string orders_site_7 = "orders_site_7";
+        public const string orders_site_8 = "orders_site_8";
+        public const string orders_site_9 = "orders_site_9";
+        public const string orders_site_10 = "orders_site_10";
+        public const string orders_site_11 = "orders_site_11";
+        public const string orders_site_12 = "orders_site_12";
+        public const string orders_site_13 = "orders_site_13";
+        public const string orders_site_14 = "orders_site_14";
+        public const string orders_site_15 = "orders_site_15";
+        public const string orders_site_16 = "orders_site_16";
+        public const string orders_site_17 = "orders_site_17";
+        public const string orders_site_18 = "orders_site_18";
+        public const string orders_site_19 = "orders_site_19";
+        public const string orders_site_20 = "orders_site_20";
+        public const string orders_new = "orders_new";
     }
 }

@@ -18,6 +18,10 @@ public sealed partial class Order : Luban.BeanBase
     {
         Id = _buf.ReadInt();
         Title = _buf.ReadString();
+        TitleKey = _buf.ReadString();
+        Tier = _buf.ReadInt();
+        Weight = _buf.ReadInt();
+        IsHighReward = _buf.ReadBool();
         Difficulty = _buf.ReadString();
         PieceCount = _buf.ReadInt();
         Types = _buf.ReadInt();
@@ -36,6 +40,10 @@ public sealed partial class Order : Luban.BeanBase
 
     public readonly int Id;
     public readonly string Title;
+    public readonly string TitleKey;
+    public readonly int Tier;
+    public readonly int Weight;
+    public readonly bool IsHighReward;
     public readonly string Difficulty;
     public readonly int PieceCount;
     public readonly int Types;
@@ -58,6 +66,10 @@ public sealed partial class Order : Luban.BeanBase
         return "{ "
         + "id:" + Id + ","
         + "title:" + Title + ","
+        + "titleKey:" + TitleKey + ","
+        + "tier:" + Tier + ","
+        + "weight:" + Weight + ","
+        + "isHighReward:" + IsHighReward + ","
         + "difficulty:" + Difficulty + ","
         + "pieceCount:" + PieceCount + ","
         + "types:" + Types + ","

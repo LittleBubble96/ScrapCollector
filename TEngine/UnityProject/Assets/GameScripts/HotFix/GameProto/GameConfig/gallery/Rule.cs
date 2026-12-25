@@ -28,6 +28,8 @@ public sealed partial class Rule : Luban.BeanBase
         {int n0 = System.Math.Min(_buf.ReadSize(), _buf.Size);Thresholds = new System.Collections.Generic.List<int>(n0);for(var i0 = 0 ; i0 < n0 ; i0++) { int _e0;  _e0 = _buf.ReadInt(); Thresholds.Add(_e0);}}
         LevelStep = _buf.ReadInt();
         Cost = _buf.ReadInt();
+        {int n0 = System.Math.Min(_buf.ReadSize(), _buf.Size);OrderWeights = new System.Collections.Generic.List<int>(n0);for(var i0 = 0 ; i0 < n0 ; i0++) { int _e0;  _e0 = _buf.ReadInt(); OrderWeights.Add(_e0);}}
+        FreeRefreshes = _buf.ReadInt();
         Cycle = _buf.ReadInt();
         EnergyMax = _buf.ReadInt();
         EnergyInit = _buf.ReadInt();
@@ -54,6 +56,8 @@ public sealed partial class Rule : Luban.BeanBase
     public readonly System.Collections.Generic.List<int> Thresholds;
     public readonly int LevelStep;
     public readonly int Cost;
+    public readonly System.Collections.Generic.List<int> OrderWeights;
+    public readonly int FreeRefreshes;
     public readonly int Cycle;
     public readonly int EnergyMax;
     public readonly int EnergyInit;
@@ -84,6 +88,8 @@ public sealed partial class Rule : Luban.BeanBase
         + "thresholds:" + Luban.StringUtil.CollectionToString(Thresholds) + ","
         + "levelStep:" + LevelStep + ","
         + "cost:" + Cost + ","
+        + "orderWeights:" + Luban.StringUtil.CollectionToString(OrderWeights) + ","
+        + "freeRefreshes:" + FreeRefreshes + ","
         + "cycle:" + Cycle + ","
         + "energyMax:" + EnergyMax + ","
         + "energyInit:" + EnergyInit + ","

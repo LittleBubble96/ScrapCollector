@@ -46,6 +46,7 @@ namespace GameLogic.Data
     public sealed class DailyProgress
     {
         public long day, lastSign;
+        public int orderRefreshes;
         public int[] adUses = Array.Empty<int>();
         public int Remaining(AdPlacement ad)
         {
@@ -67,6 +68,7 @@ namespace GameLogic.Data
             if (now.Date.Ticks <= day) return false;
             day = now.Date.Ticks;
             adUses = Array.Empty<int>();
+            orderRefreshes = 0;
             orders = matches = recycled = opened = claimed = 0;
             return true;
         }
@@ -107,6 +109,79 @@ namespace GameLogic.Data
         public bool pendingSummary, unreadBoxes, bonusCoinsClaimed;
         // boxes 是永久库存，末尾新增的部分才属于本单结算。
         public int lastBoxCount, lastOrder;
+        // 候选与当前棋盘分开持久化，重新打开页面不重新抽取。
+        public int[] orderOffers = Array.Empty<int>();
+        public int unseenOrderId;
+        public const int OfferCount = 4;
+        static readonly Random OrderRandom = new Random();
+
+        public bool EnsureOffers(Tables tables)
+        {
+            var valid = new List<int>(OfferCount);
+            if (orderOffers != null)
+            {
+                foreach (int id in orderOffers)
+                {
+                    var order = tables.TbOrder.GetOrDefault(id);
+                    if (order == null || id == activeOrder || valid.Contains(id) || order.Weight <= 0 ||
+                        order.Tier < 1 || order.Tier > 4 || valid.Count >= OfferCount) continue;
+                    if (valid.Count(v => tables.TbOrder.Get(v).Tier == order.Tier) < 2) valid.Add(id);
+                }
+            }
+            if (valid.Count == OfferCount && !valid.Any(id => tables.TbOrder.Get(id).Tier == 1))
+                valid.RemoveAt(OfferCount-1);
+            if (valid.Count == OfferCount && valid.SequenceEqual(orderOffers)) return false;
+            var filled = FillOffers(tables, valid, Array.Empty<int>());
+            orderOffers = filled ?? valid.ToArray();
+            return true;
+        }
+
+        public int[] RollRefresh(Tables tables) => FillOffers(tables, new List<int>(), orderOffers);
+
+        // 仅在新订单启动成功后调用，续局和原单重试不换单。
+        public void ReplaceAccepted(Tables tables, int accepted)
+        {
+            if (orderOffers == null || !orderOffers.Contains(accepted)) return;
+            var kept = orderOffers.Where(id => id != accepted).ToList();
+            orderOffers = FillOffers(tables, kept, new[] { accepted }) ?? kept.ToArray();
+            unseenOrderId = orderOffers.FirstOrDefault(id => !kept.Contains(id));
+        }
+
+        static int WeightedIndex(int[] weights)
+        {
+            int total = weights.Sum();
+            if (total <= 0) return -1;
+            int ticket = OrderRandom.Next(total);
+            for (int i = 0; i < weights.Length; i++)
+                if ((ticket -= weights[i]) < 0) return i;
+            return -1;
+        }
+
+        int[] FillOffers(Tables tables, List<int> existing, int[] exclude)
+        {
+            var result = new List<int>(existing);
+            var weights = tables.TbRule.Get(1).OrderWeights;
+            if (weights.Count != 4) return null;
+            var pool = tables.TbOrder.DataList.Where(o => o.Tier >= 1 && o.Tier <= 4 &&
+                o.Weight > 0 && o.Id != activeOrder && !exclude.Contains(o.Id) && !result.Contains(o.Id)).ToList();
+            var counts = new int[4];
+            foreach (int id in result) counts[tables.TbOrder.Get(id).Tier-1]++;
+            while (result.Count < OfferCount)
+            {
+                // 先保留一个简单订单，再按剩余可用难度的权重抽取。
+                int tier = counts[0] == 0 ? 1 : 1 + WeightedIndex(weights.Select((w,i) =>
+                    counts[i] < 2 && pool.Any(o => o.Tier == i+1) ? Math.Max(0,w) : 0).ToArray());
+                var choices = pool.Where(o => o.Tier == tier).ToArray();
+                int index = WeightedIndex(choices.Select(o => o.Weight).ToArray());
+                if (index < 0) return null;
+                var chosen = choices[index];
+                result.Add(chosen.Id);
+                counts[tier-1]++;
+                pool.Remove(chosen);
+            }
+            return result.OrderBy(id => tables.TbOrder.Get(id).Tier).ToArray();
+        }
+
         public bool warehouseInitialized;
         public OrderSnapshot board;
         public List<int> boxes = new List<int>();

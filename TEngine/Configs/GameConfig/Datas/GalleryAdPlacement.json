@@ -68,5 +68,15 @@
     "reward": "energy",
     "boxId": 0,
     "amount": 1
+  },
+  {
+    "id": 8,
+    "key": "order_refresh",
+    "adId": "adunit-9f242262b8ba02e1",
+    "enabled": true,
+    "dailyLimit": -1,
+    "reward": "refresh",
+    "boxId": 0,
+    "amount": 1
   }
 ]

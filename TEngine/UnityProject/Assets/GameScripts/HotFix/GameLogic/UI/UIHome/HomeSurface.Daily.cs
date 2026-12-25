@@ -122,8 +122,14 @@ namespace GameLogic
             if(active==2) DrawWarehouse();
             if(active==3) DrawAlbum();
             if(active==4) DrawShop();
+            if(active==0)
+            {
+                play.Find("m_Label").GetComponent<TMP_Text>().text=L(Bag.activeOrder>0 ? K.order_resume : K.orders_accept);
+                reselect.Find("m_Label").GetComponent<TMP_Text>().text=L(K.revive_orders);
+            }
             if(replaceMotion.Visible) RefreshReplaceText();
             RefreshSummary();
+            if (OrdersVisible) DrawOrders();
         }
 
         void PageTitle(RectTransform p,string icon,string value,float y=188)
@@ -168,6 +174,7 @@ namespace GameLogic
             {
                 RefreshDaily();
                 RefreshSummary();
+                if (OrdersVisible) DrawOrders();
                 if(active==1) DrawTasks();
                 if(active==4) DrawShop();
             }

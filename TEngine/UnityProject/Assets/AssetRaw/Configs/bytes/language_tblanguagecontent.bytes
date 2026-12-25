@@ -1,4 +1,4 @@
-��select_language_ch中文中文select_language_enEnglishEnglishback_btn返回Back
+�select_language_ch中文中文select_language_enEnglishEnglishback_btn返回Back
 submit_btn提交Submitstart_game_btn开始游戏Startnext_level_btn	下一关
 Next Levellevel_title第{0}关-{1}Level {0}-{1}home_social社交Social
 home_share考考好友Challenge Friendshome_setting设置Settingsetting_title设置SETTINGsetting_music音乐MUSICsetting_sfx音效SFXsetting_notify通知NOTIFICATIONsetting_language语言LANGUAGEsetting_version当前版本:{0}Version:{0}finish_reward奖励REWARDfinish_title关卡胜利Victoryfinish_share考考好友Challenge Friendsfinish_completeAllTitle抱歉Sorry
@@ -41,4 +41,9 @@ shop_limit今日已领完Limit reachedorder_replace_title确定重新接�
 order_loss!重新接单将失去这些物品$Starting over will lose these items.order_resume继续游戏Resumeorder_no_cost不扣体力No energy costorder_replace确认重新接单Start new orderrevive_full槽位已满
 Slots fullrevive_progress 还剩 {0} 件，继续加油！{0} items left. Keep going!revive_return#复活后退回槽位最后 {0} 件$Return the last {0} items to the binrevive_retry#退回最后 {0} 件，继续本单*Return the last {0} items and keep playingrevive_coins{0}金币复活Revive for {0} coinsrevive_video看广告复活Watch ad to reviverevive_orders重新选择订单Choose another orderrevive_no_coins金币不足Not enough coinsround_remaining
 剩余 {0}	Left: {0}round_boxes_left待拾取 {0}Boxes left: {0}summary_loot本单收获Order rewardssummary_next再完成 {0} 单获得 {1}{0} more to earn {1}summary_gold
-{0} 金币	{0} coinssummary_bonus第 {0} 单奖励：{1}Order {0} bonus: {1}summary_claimed已额外领取 {0}Bonus claimed: {0}summary_all本单物品已全部回收All items recycledsummary_limit今日额外奖励已领完All daily bonuses claimedsummary_lane街角小巷Corner Alleysummary_market旧货市场Flea Marketsummary_street沿街商铺Street Shopssummary_depot仓库清场Warehouse Clearancesummary_easy简单Easysummary_hard困难Hardsummary_expert超难Expertsummary_extreme绝难Extreme
+{0} 金币	{0} coinssummary_bonus第 {0} 单奖励：{1}Order {0} bonus: {1}summary_claimed已额外领取 {0}Bonus claimed: {0}summary_all本单物品已全部回收All items recycledsummary_limit今日额外奖励已领完All daily bonuses claimedsummary_lane街角小巷Corner Alleysummary_market旧货市场Flea Marketsummary_street沿街商铺Street Shopssummary_depot仓库清场Warehouse Clearancesummary_easy简单Easysummary_hard困难Hardsummary_expert超难Expertsummary_extreme绝难Extremeorders_choose选择订单Choose an orderorders_items{0} 件	{0} itemsorders_high	高收益
+High yieldorders_accept接取订单Acceptorders_free免费刷新Free refresh	orders_ad广告刷新Watch to refreshorders_rates{0} / 宝箱概率{0} / Box oddsorders_note'各类宝箱至少出现一个的概率+Chance of finding at least one of each typeorders_unavailable暂无可刷新订单No new orders availableorders_site_5居民楼下Apartment Blockorders_site_6学校门口School Gateorders_site_7社区花园Community Gardenorders_site_8公园广场
+Park Plazaorders_site_9二手商店Thrift Shoporders_site_10	家具城Furniture Mallorders_site_11搬家公司Moving Companyorders_site_12老旧小区Old Neighborhoodorders_site_13装修现场Renovation Siteorders_site_14电器商场Electronics Storeorders_site_15废弃工厂Abandoned Factoryorders_site_16夜市收摊Night Marketorders_site_17工业园区Industrial Parkorders_site_18大型商超
+Superstoreorders_site_19物流中心Logistics Huborders_site_20废品集散地
+Scrap Yard
+orders_new新NEW

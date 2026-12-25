@@ -11,6 +11,10 @@
     <bean name="Order">
         <var name="id" type="int" />
         <var name="title" type="string" />
+        <var name="titleKey" type="string" />
+        <var name="tier" type="int" />
+        <var name="weight" type="int" />
+        <var name="isHighReward" type="bool" />
         <var name="difficulty" type="string" />
         <var name="pieceCount" type="int" />
         <var name="types" type="int" />
@@ -44,6 +48,8 @@
         <var name="thresholds" type="(list#sep=,),int" />
         <var name="levelStep" type="int" />
         <var name="cost" type="int" />
+        <var name="orderWeights" type="list,int" />
+        <var name="freeRefreshes" type="int" />
         <var name="cycle" type="int" />
         <var name="energyMax" type="int" />
         <var name="energyInit" type="int" />

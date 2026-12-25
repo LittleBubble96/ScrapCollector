@@ -300,7 +300,7 @@ namespace GameLogic
         {
             if (_scrapRound == null) return;
             var order = ConfigSystem.Instance.Tables.TbOrder.GetOrDefault(GameManager.Instance.Collection.activeOrder);
-            _levelNameText.text = order != null ? order.Title : $"第 {GameManager.Instance.CurrentGamePlay.CurrentLevelId} 单";
+            _levelNameText.text = order != null ? LocalizationHelper.GetLocalText(order.TitleKey) : $"第 {GameManager.Instance.CurrentGamePlay.CurrentLevelId} 单";
             string status = _scrapRound.State == ScrapRoundState.Full ? LanguageKey.revive_full :
                 _scrapRound.Remaining == 0 && _scrapRound.BoxesLeft > 0
                     ? LanguageKey.round_boxes_left : LanguageKey.round_remaining;
