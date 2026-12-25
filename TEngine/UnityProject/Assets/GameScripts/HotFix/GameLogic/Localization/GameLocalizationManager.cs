@@ -79,25 +79,6 @@ namespace GameLogic.Localization
                 return;
             }
 
-            // 兜底：从 PlayerPrefs（旧系统/ProcedureLaunch 写入）恢复，迁移到新系统
-            if (Utility.PlayerPrefs.HasSetting(Constant.Setting.Language))
-            {
-                try
-                {
-                    string languageString = Utility.PlayerPrefs.GetString(Constant.Setting.Language);
-                    var tengineLang = (Language)Enum.Parse(typeof(Language), languageString);
-                    var code = MapTEngineToLanguageCode(tengineLang);
-                    if (code.HasValue)
-                    {
-                        SetLanguage(code.Value, saveToCache: true); // 迁移：写入 GameSettingsData
-                        return;
-                    }
-                }
-                catch (Exception e)
-                {
-                    Log.Warning($"[GameLocalization] 从 PlayerPrefs 恢复语言失败: {e.Message}");
-                }
-            }
         }
 
         #endregion
@@ -106,7 +87,7 @@ namespace GameLogic.Localization
 
         /// <summary>
         /// 根据多语言 Key 获取对应当前语言的文本。
-        /// 使用示例：GameLocalizationManager.Instance.GetText(LanguageKey.submit_btn)
+        /// 使用示例：GameLocalizationManager.Instance.GetText(LanguageKey.setting_title)
         /// </summary>
         /// <param name="key">多语言 Key，从 LanguageKey 常量类获取</param>
         /// <returns>翻译后的文本，找不到则返回 key 本身</returns>
@@ -219,13 +200,6 @@ namespace GameLogic.Localization
                 GameManager.Instance?.CacheManager?.Save();
             }
 
-            // 同步写入 PlayerPrefs（旧系统/ProcedureLaunch.InitLanguageSettings 使用）
-            if (Enum.TryParse<LanguageCode>(CurrentLanguageCode, true, out var code)
-                && LanguageCodeToTEngineMap.TryGetValue(code, out var tengineLang))
-            {
-                Utility.PlayerPrefs.SetString(Constant.Setting.Language, tengineLang.ToString());
-                Utility.PlayerPrefs.Save();
-            }
         }
 
         #endregion

@@ -25,8 +25,6 @@ namespace GameLogic.Data
     public class GameCacheData
     {
         public CollectionData collection;
-        [NonSerialized] public bool firstLevelGuideCompleted;
-        [NonSerialized] public string biAllLevelsCompletedVersion;
 
         // ===== 设置缓存 =====
         public GameSettingsData gameSettingsData;
@@ -34,8 +32,6 @@ namespace GameLogic.Data
         // ===== 道具缓存 =====
         public GamePropData gamePropData;
         
-        // ===== 公共数据 =====
-        public GameCommonData commonData;
 
         /// <summary>初始化所有子缓存（首次使用时调用）</summary>
         public void InitAll()
@@ -49,10 +45,6 @@ namespace GameLogic.Data
             if (gamePropData == null)
                 gamePropData = new GamePropData { tipCount = 2, resetCount = 1, nextCount = 1, nextEnergyAt = -1 };
 
-            if (commonData == null)
-            {
-                commonData = new GameCommonData();
-            }
         }
     }
 }

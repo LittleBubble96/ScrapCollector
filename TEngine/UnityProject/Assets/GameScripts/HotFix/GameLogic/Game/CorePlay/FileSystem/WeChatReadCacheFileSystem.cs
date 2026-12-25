@@ -4,7 +4,7 @@ namespace GameLogic
 {
     public class WeChatReadCacheFileSystem : IReadCacheFileSystem
     {
-        private readonly string _gameKey = "scrap_collector_demo";
+        private readonly string _gameKey = "scrap_orders_demo_v1";
         
         public string ReadCache()
         {

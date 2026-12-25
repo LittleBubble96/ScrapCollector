@@ -97,7 +97,6 @@ namespace GameLogic
         protected override void OnRefresh()
         {
             base.OnRefresh();
-            GameEvent.Send(EventDefine.Event_UITopUpdate,new UITopData(showCoin:false,showBack:false));
             EnterAds(_surface.PageAds());
             energyBar.Tick(true);
             bool overlay = UserDatas is { Length: > 0 } && UserDatas[0] is Overlay.OrderSummary

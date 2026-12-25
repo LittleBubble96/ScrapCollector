@@ -10,16 +10,12 @@ namespace GameLogic.Data
     public sealed class OrderSnapshot
     {
         public int[] elements, layers, slots;
-        // layers 保留初始排布，旧存档没有下沉记录。
         public int[] currentLayers;
         public bool[] collected;
-        // 容器紧跟普通物件存放，沿用同一组位置和拾取标记。旧局首次打开时补生成一次。
         public int[] containerTypes;
-        public bool containersRolled;
         // 每件物品原桶内的 X、Y、旋转、缩放。槽内物件移回时也需要这些数据。
         public float[] poses;
 
-        // 容器占用棋盘末尾的连续位置。旧存档可能尚未生成容器。
         internal IEnumerable<int> PickedBoxIds()
         {
             if (containerTypes == null || elements == null || collected == null ||
@@ -182,7 +178,6 @@ namespace GameLogic.Data
             return result.OrderBy(id => tables.TbOrder.Get(id).Tier).ToArray();
         }
 
-        public bool warehouseInitialized;
         public OrderSnapshot board;
         public List<int> boxes = new List<int>();
         public BoxReceipt receipt;
@@ -192,13 +187,6 @@ namespace GameLogic.Data
             daily ??= new DailyProgress();
             counts ??= Array.Empty<int>();
             boxes ??= new List<int>();
-            // 旧版库存只保存待开启的结算箱。迁移一次，避免下一单重复显示旧箱子。
-            if (!warehouseInitialized)
-            {
-                if (pendingSummary) lastBoxCount = boxes.Count;
-                unreadBoxes = boxes.Count > 0;
-                warehouseInitialized = true;
-            }
         }
 
         public int Count(int id) => id < counts.Length ? counts[id] : 0;

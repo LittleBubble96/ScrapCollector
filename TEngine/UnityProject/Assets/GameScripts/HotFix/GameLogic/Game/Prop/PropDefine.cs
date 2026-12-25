@@ -281,19 +281,6 @@ namespace GameLogic
             SetPropCounts(tipCount, coinCount, resetCount, nextCount, "set_counts", true);
         }
 
-        internal static void AddLevelRewards(Dictionary<int, int> rewards, string source)
-        {
-            if (rewards == null || rewards.Count == 0)
-            {
-                Save();
-                return;
-            }
-
-            int Count(int id) => rewards.TryGetValue(id, out int count) ? count : 0;
-            SetPropCounts(TipCount + Count(ItemId.TipProp), CoinCount + Count(ItemId.Coin),
-                ResetCount + Count(ItemId.ResetProp), NextCount + Count(ItemId.NextProp), source, false);
-        }
-
         private static void SetPropCounts(int tipCount, int coinCount, int resetCount, int nextCount,
             string source, bool notifyUnchanged)
         {
@@ -325,14 +312,4 @@ namespace GameLogic
         }
     }
     
-    /// <summary>
-    /// 道具ID常量（与 Item 表 Id 对应）
-    /// </summary>
-    public static class ItemId
-    {
-        public const int Coin = 10000;
-        public const int TipProp = 10001;
-        public const int ResetProp = 10002;
-        public const int NextProp = 10003;
-    }
 }

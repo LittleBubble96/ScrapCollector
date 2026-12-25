@@ -4,8 +4,6 @@ using System.IO;
 using System.Linq;
 using GameConfig;
 using GameConfig.language;
-using GameLogic.Data;
-using GameLogic.GamePlay.CorePlay;
 using TMPro;
 using UnityEditor;
 using UnityEngine;
@@ -106,7 +104,6 @@ namespace Builder
                     ShowError("所有语言均未配置字体文件名 (Font 字段为空)，无法生成。");
                     return;
                 }
-                HashSet<char> levelChars = CollectLevelCharsForFontGroup();
 
                 // ---- 3 & 4. 逐字体收集全部 UI 字符并生成 SDF 资源 ----
                 float totalSteps = fontGroups.Count * 2f;   // 每种字体：收集字符 + 生成主字体
@@ -126,7 +123,6 @@ namespace Builder
                     if (langs.Any(lang => lang.LanguageCode == LanguageCode.Ch))
                     {
                         normalChars.UnionWith(GenerateTMPDefine.GameUI);
-                        normalChars.UnionWith(levelChars);
                     }
                     // 3b. 生成普通字体 SDF 资源
                     step++;
@@ -249,44 +245,6 @@ namespace Builder
                 charSet.Add(writeChar);
             }
             return charSet;
-        }
-        
-        /// <summary>
-        /// 收集关卡和拼音，在主字库内去重。
-        /// </summary>
-        /// <returns></returns>
-        private static HashSet<char> CollectLevelCharsForFontGroup()
-        {
-            HashSet<char> chars = new HashSet<char>();
-            TextLevelDataScriptableObject levelDataScriptable = AssetDatabase.LoadAssetAtPath<TextLevelDataScriptableObject>(
-                "Assets/AssetRaw/Configs/LevelConfigs/TextLevelDataScriptableObject.asset");
-            foreach (var level in levelDataScriptable.levelDataList)
-            {
-                foreach (var c in level.baseCharacter)
-                {
-                    chars.Add(c);
-                }
-
-                foreach (var answer in level.answers)
-                {
-                    foreach (var c in answer.answerCharacter)
-                    {
-                        chars.Add(c);
-                    }
-                }
-            }
-            //添加白名单
-            foreach (var writeChar in GenerateTMPDefine.WhiteList)
-            {
-                chars.Add(writeChar);
-            }
-
-            //添加韵母
-            foreach (var intonation in GenerateTMPDefine.LevelIntonation)
-            {
-                chars.Add(intonation);
-            }
-            return chars;
         }
         
         /// <summary>

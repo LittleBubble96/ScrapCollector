@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using GameLogic.Localization;
-using GameLogic.UI;
 using RTLTMPro;
 using TEngine;
 using TMPro;

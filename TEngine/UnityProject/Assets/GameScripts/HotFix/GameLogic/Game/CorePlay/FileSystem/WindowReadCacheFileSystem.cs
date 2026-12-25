@@ -6,7 +6,7 @@ namespace GameLogic
 {
     public class WindowReadCacheFileSystem : IReadCacheFileSystem
     {
-        private const string SaveFileName = "scrap_collector_demo.json";
+        private const string SaveFileName = "scrap_orders_demo_v1.json";
 
         public string ReadCache()
         {

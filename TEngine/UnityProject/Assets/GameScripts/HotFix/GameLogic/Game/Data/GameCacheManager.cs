@@ -8,8 +8,6 @@ namespace GameLogic.Data
     public class GameCacheManager
     {
         public GameCacheData CacheData { get; private set; }
-        // 旧选关界面只使用会话内状态。
-        public CorePlayRestore CorePlayRestore { get; } = new CorePlayRestore();
 
 #if UNITY_EDITOR
         private readonly IReadCacheFileSystem _storage = new WindowReadCacheFileSystem();
@@ -23,7 +21,6 @@ namespace GameLogic.Data
         {
             data.InitAll();
             CacheData = data;
-            CorePlayRestore.InitOrResetData();
         }
 
         public void Load()
@@ -56,7 +53,8 @@ namespace GameLogic.Data
             }
         }
 
-        public int RecordLevelEntry() => CorePlayRestore.RecordLevelEntry();
+        private int _entryCount;
+        public int RecordLevelEntry() => ++_entryCount;
 
         public void Reset()
         {

@@ -42,7 +42,6 @@ public partial class GameApp
     private static async UniTask StartGameLogic()
     {
         int startupStep = 11;
-        AssetHandle topPrefab = null;
         AssetHandle homePrefab = null;
         try
         {
@@ -51,8 +50,6 @@ public partial class GameApp
             startupStep = 11;
             StartupTelemetry.Start(startupStep);
             // 只提前加载资源，不实例化 UI，也不触发其业务回调。
-            // 两个请求立即启动，与配置加载、InitMgr 内的首关预热重叠。
-            topPrefab = GameModule.Resource.LoadAssetAsyncHandle<GameObject>("UITop");
             homePrefab = GameModule.Resource.LoadAssetAsyncHandle<GameObject>("UIHome");
             await InitConfig();
             StartupTelemetry.Success(startupStep);
@@ -68,19 +65,14 @@ public partial class GameApp
             StartupTelemetry.Start(startupStep);
             GameLocalizationManager.Instance.Active();
             Log.Warning("======= GameLocalizationManager.Instance.Active Complete =======");
-            GameSystem.Instance.Activate();
             StartupTelemetry.Success(startupStep);
             // 初始化 UI
             startupStep = 14;
             StartupTelemetry.Start(startupStep);
-            await WaitForStartupPrefab(topPrefab, "UITop");
-            if (await GameModule.UI.ShowUIAsyncAwait<UITop>() == null) throw new System.InvalidOperationException("UITop failed to load");
-            StartupTelemetry.Success(startupStep);
-            Log.Warning("======= UITop Active Complete =======");
             // 启动完成事件应在首页就绪后发送，进度条无需额外固定延迟兜底。
+            StartupTelemetry.Success(startupStep);
             startupStep = 15;
             StartupTelemetry.Start(startupStep);
-            // 顶部先完成事件注册，首页 OnRefresh 才能安全发送顶部刷新事件。
             await WaitForStartupPrefab(homePrefab, "UIHome");
             if (await GameModule.UI.ShowUIAsyncAwait<UIHome>() == null) throw new System.InvalidOperationException("UIHome failed to load");
             StartupTelemetry.Success(startupStep);
@@ -92,7 +84,6 @@ public partial class GameApp
             AudioSystem.Instance.PlayBgm(AudioDefine.game_Bgm ,0.4f);
             StartupTelemetry.Success(startupStep);
             GameEvent.Send(EventDefine.GameStartSuccessEvent);
-            GameManager.Instance.PreloadFinishUI();
             SDK.CreateGameClubButton();
             SDK.ReportGameStart();
             Log.Warning("======= StartGameLogic Complete =======");
@@ -106,7 +97,6 @@ public partial class GameApp
         {
             // UI 实例由资源模块持有自己的引用，这里只归还临时预加载引用。
             // 配置或管理器初始化失败时，也会释放尚在加载的预加载句柄。
-            topPrefab?.Dispose();
             homePrefab?.Dispose();
         }
     }
@@ -134,11 +124,8 @@ public partial class GameApp
         // 语言内容表也必须提前加载，避免 UI 首次取文本时触发同步加载。
         var tables = ConfigSystem.Instance.Tables;
         await UniTask.WhenAll(
-            tables.TbLevelAsync(),
-            tables.TbItemAsync(),
             tables.TbLanguageAsync(),
             tables.TbLanguageContentAsync(),
-            tables.TbRewardAsync(),
             tables.TbScrapElementAsync(),
             tables.TbScrapLevelAsync());
     }

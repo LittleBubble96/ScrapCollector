@@ -258,8 +258,7 @@ namespace GameLogic.GamePlay.CorePlay.View
 
         private void RestoreLayout(float[] poses)
         {
-            // 旧版存档只有普通垃圾的坐标，新加的容器保留初始落点。
-            for (int i = 0; i < poses.Length / 4; i++)
+            for (int i = 0; i < _pieces.Count; i++)
             {
                 var view = _pieces[i];
                 var tr = view.Transform;

@@ -145,54 +145,6 @@ namespace GameLogic.GamePlay.CorePlay
             for (int i = 0; i < order.Count; i++) _pieces[i] = original[order[i]];
         }
 
-        public ScrapRound(IReadOnlyList<int> elementIds, int pieceCount, int layerCapacity, int seed)
-        {
-            if (elementIds.Count == 0 || pieceCount <= 0 || pieceCount % MatchCount != 0 || layerCapacity <= 0)
-                throw new ArgumentException("订单需要至少一种元素、三的倍数件垃圾和正数层容量。");
-
-            Remaining = pieceCount;
-            _pieces = new List<Piece>(pieceCount);
-            _random = new Random(seed);
-            var candidates = new List<int>(elementIds);
-            var groups = new List<int>(pieceCount / MatchCount);
-
-            // 三件成组生成。同一轮候选用完才重复，可以让小局也抽到不同种类。
-            for (int i = 0; i < pieceCount / MatchCount; i++)
-            {
-                int candidate = i % candidates.Count;
-                if (candidate == 0) Shuffle(candidates, 0, candidates.Count, _random);
-                groups.Add(candidates[candidate]);
-            }
-
-            // 开局留一组。之后交错发放未凑齐的组，始终预留补齐一组所需的两个槽。
-            var ids = new List<int>(pieceCount) { groups[0], groups[0], groups[0] };
-            var pending = new List<int>();
-            int next = 1;
-            while (next < groups.Count || pending.Count > 0)
-            {
-                while (next < groups.Count && pending.Count < SlotCount - MatchCount + 1)
-                {
-                    int id = groups[next++];
-                    ids.Add(id);
-                    pending.Add(id);
-                }
-                int index = _random.Next(pending.Count);
-                int completing = pending[index];
-                pending.RemoveAt(index);
-                ids.Add(completing);
-                ids.Add(completing);
-            }
-
-            int layerCount = 1 + (pieceCount - 1) / layerCapacity;
-            for (int layer = 0; layer < layerCount; layer++)
-            {
-                int count = pieceCount / layerCount + (layer < pieceCount % layerCount ? 1 : 0);
-                for (int i = 0; i < count; i++)
-                    _pieces.Add(new Piece(ids[_pieces.Count], layer));
-            }
-        }
-
-        // 首次命中率与选单显示一致，命中后才有机会追加同类容器。
         internal void RollContainers(GameConfig.gallery.Order order, GameConfig.Tables tables)
         {
             int layer = _pieces[OrdinaryCount-1].Layer + 1;
@@ -241,14 +193,13 @@ namespace GameLogic.GamePlay.CorePlay
         {
             _random = new Random();
             _pieces = new List<Piece>(saved.elements.Length);
-            if (saved.containerTypes != null) _containers.AddRange(saved.containerTypes);
+            _containers.AddRange(saved.containerTypes);
             int ordinary = saved.elements.Length - _containers.Count;
             for (int i = 0; i < saved.elements.Length; i++)
             {
                 int type = i < ordinary ? 0 : _containers[i-ordinary];
                 _pieces.Add(new Piece(saved.elements[i], saved.layers[i],type) { Collected = saved.collected[i] });
-                if (saved.currentLayers?.Length == saved.elements.Length)
-                    _pieces[i].CurrentLayer = saved.currentLayers[i];
+                _pieces[i].CurrentLayer = saved.currentLayers[i];
                 if (type == 0 && !saved.collected[i]) Remaining++;
                 if (type != 0 && saved.collected[i]) _picked.Add(type);
             }
@@ -262,7 +213,7 @@ namespace GameLogic.GamePlay.CorePlay
             int n = _pieces.Count;
             var s = new GameLogic.Data.OrderSnapshot { elements = new int[n], layers = new int[n],
                 currentLayers = new int[n],
-                containersRolled = true, containerTypes = _containers.ToArray(),
+                containerTypes = _containers.ToArray(),
                 collected = new bool[n], poses = poses, slots = _slots.ToArray() };
             for (int i = 0; i < n; i++)
             {
