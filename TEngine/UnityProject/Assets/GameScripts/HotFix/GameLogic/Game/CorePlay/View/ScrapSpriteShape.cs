@@ -18,6 +18,7 @@ namespace GameLogic.GamePlay.CorePlay.View
         private readonly bool[] _supportMask = new bool[MaskSize * MaskSize];
         private readonly Vector2 _maskScale;
         private readonly Vector2 _min;
+        private readonly uint[] _coverage = new uint[32];
 
         public ScrapSpriteShape(Sprite sprite)
         {
@@ -40,10 +41,42 @@ namespace GameLogic.GamePlay.CorePlay.View
             Samples = samples.ToArray();
             _min = _bounds.min;
             _maskScale = new Vector2(MaskSize / _bounds.size.x, MaskSize / _bounds.size.y);
+            // 仅遍历各三角形包围盒内的格心。点击和容器相交仍使用原始网格。
+            for (int i = 0; i < _triangles.Length; i += 3)
+            {
+                Vector2 a = _vertices[_triangles[i]], b = _vertices[_triangles[i+1]], c = _vertices[_triangles[i+2]];
+                var lo = Vector2.Scale(Vector2.Min(a, Vector2.Min(b, c)) - _min, _maskScale) * 2;
+                var hi = Vector2.Scale(Vector2.Max(a, Vector2.Max(b, c)) - _min, _maskScale) * 2;
+                int endX = Mathf.Min(31, Mathf.FloorToInt(hi.x));
+                int endY = Mathf.Min(31, Mathf.FloorToInt(hi.y));
+                for (int y = Mathf.Max(0, Mathf.FloorToInt(lo.y)); y <= endY; y++)
+                for (int x = Mathf.Max(0, Mathf.FloorToInt(lo.x)); x <= endX; x++)
+                {
+                    var p = _min + new Vector2((x + .5f) / (2 * _maskScale.x), (y + .5f) / (2 * _maskScale.y));
+                    if (Inside(a, b, c, p)) _coverage[y] |= 1u << x;
+                }
+            }
             for (int y = 0; y < MaskSize; y++)
             for (int x = 0; x < MaskSize; x++)
                 _supportMask[y * MaskSize + x] = Contains(_min +
                     new Vector2((x + .5f) / _maskScale.x, (y + .5f) / _maskScale.y));
+        }
+
+        // 使用落点矩阵投影原始轮廓包围盒，不受美术子节点的回弹缩放影响。
+        public Rect ProjectBounds(Matrix4x4 pose)
+        {
+            var center = pose.MultiplyPoint3x4(_bounds.center);
+            var e = _bounds.extents;
+            float x = Mathf.Abs(pose.m00) * e.x + Mathf.Abs(pose.m01) * e.y + .0001f;
+            float y = Mathf.Abs(pose.m10) * e.x + Mathf.Abs(pose.m11) * e.y + .0001f;
+            return Rect.MinMaxRect(center.x - x, center.y - y, center.x + x, center.y + y);
+        }
+
+        public bool CoversSample(Vector2 point)
+        {
+            int x = Mathf.FloorToInt((point.x - _min.x) * _maskScale.x * 2);
+            int y = Mathf.FloorToInt((point.y - _min.y) * _maskScale.y * 2);
+            return (uint)x < 32 && (uint)y < 32 && (_coverage[y] & (1u << x)) != 0;
         }
 
         public bool SupportsPoint(Vector2 point)
@@ -99,12 +132,17 @@ namespace GameLogic.GamePlay.CorePlay.View
                 Vector2 a = _vertices[_triangles[i]];
                 Vector2 b = _vertices[_triangles[i + 1]];
                 Vector2 c = _vertices[_triangles[i + 2]];
-                float ab = Cross(b - a, point - a);
-                float bc = Cross(c - b, point - b);
-                float ca = Cross(a - c, point - c);
-                if ((ab >= 0f && bc >= 0f && ca >= 0f) || (ab <= 0f && bc <= 0f && ca <= 0f)) return true;
+                if (Inside(a, b, c, point)) return true;
             }
             return false;
+        }
+
+        private static bool Inside(Vector2 a, Vector2 b, Vector2 c, Vector2 point)
+        {
+            float ab = Cross(b - a, point - a);
+            float bc = Cross(c - b, point - b);
+            float ca = Cross(a - c, point - c);
+            return (ab >= 0f && bc >= 0f && ca >= 0f) || (ab <= 0f && bc <= 0f && ca <= 0f);
         }
 
         private static float Cross(Vector2 a, Vector2 b) => a.x * b.y - a.y * b.x;

@@ -172,7 +172,9 @@ namespace GameLogic
                 PreloadGameplayUI();
                 
 
-                if (_corePlayView == null) _corePlayView = await GenerateCorePlayViewAsync();
+                await EnsureViewAsync();
+                if (_released) return;
+                _corePlayView.gameObject.SetActive(true);
                 _corePlayView.Initialize(CurrentGamePlay);
                 _corePlayView.OnEnterGameAnim();
                 if (charge)
@@ -218,14 +220,51 @@ namespace GameLogic
             return true;
         }
         
-        private async UniTask<CorePlayView> GenerateCorePlayViewAsync()
+        private UniTaskCompletionSource<CorePlayView> _creatingView;
+
+        internal async UniTask WarmBoardAsync()
         {
-            GameObject viewGo = new GameObject("CorePlayView");
-            viewGo.transform.position = Vector3.zero;
-            viewGo.transform.localScale = Vector3.one;
-            var view = viewGo.AddComponent<CorePlayView>();
-            await view.OnCreateAsync();
-            return view;
+            await UniTask.NextFrame();
+            if (_released || _isStartingLevel || CurrentGamePlay?.IsGameRunning == true) return;
+            try
+            {
+                await EnsureViewAsync();
+                if (!_released && !_isStartingLevel) await _corePlayView.ScrapView.WarmAsync();
+            }
+            catch (Exception e)
+            {
+                Log.Warning($"[Scrap] 预热中断，进关时按需加载: {e.Message}");
+            }
+        }
+
+        // 主界面和快速进关共用同一次实例化，进关无需等对象池填满。
+        private async UniTask EnsureViewAsync()
+        {
+            if (_corePlayView != null) return;
+            if (_creatingView != null)
+            {
+                await _creatingView.Task;
+                return;
+            }
+            var pending = _creatingView = new UniTaskCompletionSource<CorePlayView>();
+            var go = new GameObject("CorePlayView");
+            try
+            {
+                var view = go.AddComponent<CorePlayView>();
+                await view.OnCreateAsync();
+                if (view.ScrapView == null || _released) throw new InvalidOperationException("GameViewRoot unavailable");
+                // 初始化时需要读取激活状态下的 Renderer.bounds，完成后再隐藏预热视图。
+                go.SetActive(false);
+                _corePlayView = view;
+                pending.TrySetResult(view);
+            }
+            catch (Exception e)
+            {
+                Object.Destroy(go);
+                pending.TrySetException(e);
+                throw;
+            }
+            finally { _creatingView = null; }
         }
 
         // ================ 通关处理 ================
@@ -346,6 +385,7 @@ namespace GameLogic
         protected override void OnRelease()
         {
             _released = true;
+            if (_corePlayView != null) Object.Destroy(_corePlayView.gameObject);
             foreach (var handle in _uiPreloadHandles.Values) handle.Dispose();
             _uiPreloadHandles.Clear();
             _finishDelayCancellation?.Cancel();

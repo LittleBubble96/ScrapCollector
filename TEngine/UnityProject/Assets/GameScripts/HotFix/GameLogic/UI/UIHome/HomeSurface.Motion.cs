@@ -48,16 +48,16 @@ namespace GameLogic
                 }
                 if(row.Motion=="float")
                 {
-                    group.anchoredPosition=new Vector2(row.X*900f/941-450,-(row.Y-row.H*.5f)*1600f/1672+wave);
+                    group.anchoredPosition=new Vector2(row.X-decor.rect.width*.5f,-(row.Y-row.H*.5f)+wave);
                     piece.localEulerAngles=Vector3.forward*(row.Angle+.36f*wave);
                 }
                 if(row.Motion=="swing")
                 {
                     float angle=group==selectedSlot?0:wave;
-                    var pivot=new Vector2(row.HookX-row.X,row.Y-row.H*.5f-row.HookY)*(900f/941);
+                    var pivot=new Vector2(row.HookX-row.X,row.Y-row.H*.5f-row.HookY);
                     var turn=Quaternion.Euler(0,0,angle);
                     group.localRotation=turn;
-                    group.anchoredPosition=new Vector2(row.X*900f/941-450,-(row.Y-row.H*.5f)*1600f/1672)
+                    group.anchoredPosition=new Vector2(row.X-decor.rect.width*.5f,-(row.Y-row.H*.5f))
                         +pivot-(Vector2)(turn*pivot);
                 }
             }
@@ -73,7 +73,7 @@ namespace GameLogic
             delivery=null;
             if(deliveryRoot)deliveryRoot.gameObject.SetActive(false);
             foreach(var target in deliveryTargets)
-                if(target) target.localScale=Vector3.one*(900f/941);
+                if(target) target.localScale=Vector3.one;
             deliveryTargets.Clear();
             foreach(var old in previousLooks)
             {
@@ -88,6 +88,7 @@ namespace GameLogic
             StopDelivery();
             Switch(0);
             deliveryRoot=Node(panel,"DeliveryRoot",450,800,900,1600);
+            CenterCard(deliveryRoot);
             deliveryRoot.SetAsLastSibling();
             HideChildren(deliveryRoot);
             var skip=Node(deliveryRoot,"SkipDeliveryRoot",450,800,4000,6000);
@@ -133,9 +134,9 @@ namespace GameLogic
                         var previous=tables.TbDisplay.DataList.Find(r=>r.CollectibleId==id && r.Level==old && r.Primary);
                         if(previous!=null)
                         {
-                            var look=Node(decor,"Previous"+number+"Root",previous.X*900f/941,
-                                (previous.Y-previous.H*.5f)*1600f/1672,previous.W,previous.H);
-                            look.localScale=Vector3.one*(900f/941);
+                            var look=Node(decor,"Previous"+number+"Root",previous.X,
+                                (previous.Y-previous.H*.5f),previous.W,previous.H);
+                            look.localScale=Vector3.one;
                             ShowPiece(look,previous,true);
                             previousLooks.Add(look);
                             delivery.Insert(start+.49f,look.DOScale(0,.18f).SetEase(Ease.InBack));
@@ -148,7 +149,7 @@ namespace GameLogic
                         if(!node)continue;
                         deliveryTargets.Add(node);
                         node.localScale=Vector3.zero;
-                        delivery.Insert(start+.66f,node.DOScale(900f/941,.38f).SetEase(Ease.OutBack));
+                        delivery.Insert(start+.66f,node.DOScale(1f,.38f).SetEase(Ease.OutBack));
                     }
                 }
                 else

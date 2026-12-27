@@ -89,7 +89,7 @@ namespace GameLogic
                 StartOrder=id=>Start(id).Forget(),
                 ResumeGame=()=>Start(null).Forget()
             };
-            var bar = (RectTransform)transform.Find("m_ViewportRoot/m_HeaderRoot/m_EnergyRoot");
+            var bar = _surface.EnergyRoot;
             energyBar = new EnergyBar(bar,(RectTransform)bar.Find("m_Icon"),
                 bar.GetComponentInChildren<TMPro.TMP_Text>(true).font);
         }
@@ -103,6 +103,7 @@ namespace GameLogic
                 && GameManager.Instance.Collection.pendingSummary;
             _surface.SetSummaryOverlay(overlay);
             _surface.RefreshHome();
+            GameManager.Instance.WarmBoardAsync().Forget();
             if (UserDatas is { Length: > 0 } && UserDatas[0] is true && !GameManager.Instance.Collection.HasRewards)
                 _surface.ShowOrders();
             else

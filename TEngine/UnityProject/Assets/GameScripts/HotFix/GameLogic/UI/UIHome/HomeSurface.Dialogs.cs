@@ -172,6 +172,7 @@ namespace GameLogic
             if(opening==null)return;
             // 开箱中暂时展示主页，点击任意处或稍候返回原箱，收下前不清除回执。
             var cover=Node(panel,"PlacementCover",450,800,4000,6000);
+            CenterCard(cover);
             cover.SetAsLastSibling();
             void ReturnToBox()
             {

@@ -33,6 +33,9 @@ namespace GameLogic.Platform.Adapter
         [Tooltip("控制哪些边收进安全区。默认仅顶部（最常见：避开状态栏/刘海）。")]
         [SerializeField] private FitSide _fitSides = FitSide.Top;
 
+        [Tooltip("全屏拉伸节点：将屏幕安全区转换到父画布坐标，分别读取上下边距。")]
+        [SerializeField] private bool _screenSpaceOffsets;
+
         [Header("额外留白（像素，叠加到安全区偏移之上）")]
         [Tooltip("顶部额外留白（offsetMax.y 会多收这么多）")]
         [SerializeField] private float _topPadding = 0f;
@@ -106,8 +109,56 @@ namespace GameLogic.Platform.Adapter
             }
         }
 
+        private void ApplyScreenInsets(RectTransform rt, Vector2 size)
+        {
+#if UNITY_EDITOR
+            float width = Screen.width, height = Screen.height;
+            var area = Screen.safeArea;
+            float left = area.xMin, right = width - area.xMax;
+            float top = height - area.yMax, bottom = area.yMin;
+            if (_useCutout)
+            {
+                foreach (var cutout in Screen.cutouts)
+                {
+                    if (cutout.yMax >= height - 1) top = Mathf.Max(top, height - cutout.yMin);
+                    if (cutout.yMin <= 1) bottom = Mathf.Max(bottom, cutout.yMax);
+                }
+            }
+#else
+            var window = WX.GetWindowInfo();
+            var area = window.safeArea;
+            if (area == null || area.width <= 0 || area.height <= 0)
+            {
+                SetOffsets(rt, Vector2.zero, Vector2.zero);
+                return;
+            }
+            float width = (float)window.windowWidth, height = (float)window.windowHeight;
+            float left = (float)area.left, right = width - (float)area.right;
+            // 微信从屏幕左上角计量，窗口顶部可能低于屏幕顶部。
+            float top = (float)(area.top - window.screenTop);
+            float bottom = height - (float)(area.bottom - window.screenTop);
+#endif
+            if (width <= 0 || height <= 0 || left + right >= width || top + bottom >= height)
+            {
+                SetOffsets(rt, Vector2.zero, Vector2.zero);
+                return;
+            }
+            float x = size.x / width, y = size.y / height;
+            float Inset(FitSide side, float value, float padding) =>
+                (_fitSides & side) == 0 ? 0 : Mathf.Max(0, value) + padding;
+            SetOffsets(rt, new Vector2(-Inset(FitSide.Right, right, _rightPadding) * x,
+                                       -Inset(FitSide.Top, top, _topPadding) * y),
+                           new Vector2(Inset(FitSide.Left, left, _leftPadding) * x,
+                                       Inset(FitSide.Bottom, bottom, _bottomPadding) * y));
+        }
+
         private void ApplyInternal(RectTransform rt)
         {
+            if (_screenSpaceOffsets && rt.parent is RectTransform parent)
+            {
+                ApplyScreenInsets(rt, parent.rect.size);
+                return;
+            }
             Rect safe = GetSafeArea();
             int sw = GetScreenWidth();
             int sh = GetScreenHeight();

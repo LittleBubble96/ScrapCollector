@@ -347,7 +347,7 @@
                     SpriteAtlasImporter sai = (SpriteAtlasImporter)AssetImporter.GetAtPath(outputPath);
                     if (sai != null)
                     {
-                        ConfigureAtlasV2Settings(sai);
+                        ConfigureAtlasV2Settings(sai, atlasName);
                         AssetDatabase.WriteImportSettingsIfDirty(outputPath);
                         AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
                     }
@@ -424,13 +424,15 @@
 
 
 #if UNITY_2022_1_OR_NEWER
-        private static void ConfigureAtlasV2Settings(SpriteAtlasImporter atlasImporter)
+        private static void ConfigureAtlasV2Settings(SpriteAtlasImporter atlasImporter, string atlasName)
         {
+            // 垃圾和阴影交替绘制，预留足够空间让它们打在同一张纹理上。
+            int maxSize = atlasName == "Atlas_GameElement" ? 2048 : 1024;
             void SetPlatform(string platform, TextureImporterFormat format)
             {
                 var settings = atlasImporter.GetPlatformSettings(platform);
                 if (settings == null) return;
-                settings.maxTextureSize = 1024;
+                settings.maxTextureSize = maxSize;
                 settings.overridden = true;
                 settings.format = format;
                 settings.compressionQuality = Config.compressionQuality;
@@ -452,7 +454,7 @@
             atlasImporter.packingSettings = packingSettings;
             atlasImporter.includeInBuild = true;
             var defaults = atlasImporter.GetPlatformSettings("DefaultTexturePlatform");
-            defaults.maxTextureSize = 1024;
+            defaults.maxTextureSize = maxSize;
             atlasImporter.SetPlatformSettings(defaults);
         }
 #else

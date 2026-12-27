@@ -132,6 +132,14 @@ namespace GameLogic.GamePlay.CorePlay.View
             item.Scale *= _layers[item.Depth].scale / factor;
         }
 
+        public void PlaceShuffled(int index, Vector2 point, float angle)
+        {
+            var item = _items[index];
+            item.Rotate(angle);
+            item.Position = Clamp(item, point);
+            if (Measure(index, true) < _settings.MinSupport) Arrange(index);
+        }
+
         // 原始随机格为首选，优先在同层寻找落脚点，避免直接改变订单分布。
         public void Arrange(int index)
         {

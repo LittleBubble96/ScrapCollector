@@ -314,7 +314,11 @@ namespace GameLogic
     // 坐标基准 900 x 1600，中心定位，Y 向下。静态控件在预制体内，列表与陈列按存档复用。
     internal sealed partial class HomeSurface : ClaySurface
     {
-        readonly RectTransform root, panel, home, album, modal, nav, decor, header, play, reselect;
+        readonly RectTransform root, viewport, panel, home, album, modal, nav, decor, header, play, reselect;
+        readonly RectTransform scene, plate;
+        readonly UnityEngine.UI.RawImage sky, yard, ground;
+        readonly Platform.Adapter.OffsetMaxAdapter safeAdapter;
+        internal RectTransform EnergyRoot => (RectTransform)header.Find("m_EnergyRoot");
         readonly Tables tables;
         readonly GameCacheData data;
         CollectionData Bag => data.collection;
@@ -334,7 +338,8 @@ namespace GameLogic
         int active, page, filter = -1;
         float transition = 1, toastTime;
         RectTransform toast;
-        Vector2 lastSize;
+        Vector2 lastSize, lastViewportSize, lastViewportPosition;
+        float widgetScale=1;
         Rect safe;
 
         public HomeSurface(RectTransform root, Tables tables, GameCacheData data)
@@ -345,20 +350,27 @@ namespace GameLogic
             var library=root.Find("m_ArtRoot");
             LoadArt(library);
             font=library.GetComponentInChildren<TMP_Text>(true).font;
-            panel=Node(root,"ViewportRoot",0,0,900,1600);
-            home=Node(panel,"HomeRoot",450,800,900,1600);
-            var yard=Component<UnityEngine.UI.RawImage>(Node(home,"Yard",450,747,900,1600));
-            yard.texture=art["home-yard"].texture;
-            yard.raycastTarget=false;
-            decor=Node(home,"DisplayRoot",450,747,900,1600);
-            header=Node(panel,"HeaderRoot",450,75,900,150);
+            // 直接使用预制体的拉伸层，不经过会重置锚点的 Node / Place。
+            viewport=(RectTransform)root.Find("m_ViewportRoot");
+            safeAdapter=viewport.GetComponent<Platform.Adapter.OffsetMaxAdapter>();
+            panel=viewport.Find("m_DesignRoot") as RectTransform;
+            home=(RectTransform)panel.Find("m_HomeRoot");
+            scene=(RectTransform)home.Find("m_SceneRoot");
+            decor=(RectTransform)scene.Find("m_DisplayRoot");
+            sky=scene.Find("m_Sky").GetComponent<UnityEngine.UI.RawImage>();
+            yard=scene.Find("m_Yard").GetComponent<UnityEngine.UI.RawImage>();
+            ground=scene.Find("m_Ground").GetComponent<UnityEngine.UI.RawImage>();
+            sky.texture=yard.texture=ground.texture=art["home-yard"].texture;
+            sky.raycastTarget=yard.raycastTarget=ground.raycastTarget=false;
+            header=(RectTransform)panel.Find("m_HeaderRoot");
             Bind(Pic(header,"Settings","clay-settings",63,76,86,86).rectTransform,()=>Settings?.Invoke());
             play=Btn(home,"Order",L(K.orders_accept),450,1298,512,134,OpenOrders);
             reselect=Pic(home,"ReselectRoot","clay-stat",665,1298,350,108,true).rectTransform;
             Text(reselect,"Label",L(K.revive_orders),175,52,310,40);
             Bind(reselect,ShowOrders);
             album=Node(panel,"AlbumRoot",450,800,900,1600);
-            nav=Node(panel,"NavRoot",450,1480,900,240);
+            nav=(RectTransform)panel.Find("m_NavRoot");
+            plate=(RectTransform)nav.Find("m_Bar");
             modal=Node(panel,"PopupRoot",450,800,900,1600);
             toast=Node(panel,"ToastRoot",450,1180,720,110);
             toast.gameObject.SetActive(false);
@@ -392,58 +404,100 @@ namespace GameLogic
             lastSize=root.rect.size;
             safe=Screen.safeArea;
             if(lastSize.x<1 || lastSize.y<1)return;
-            float ratio=lastSize.y/Mathf.Max(1,Screen.height);
-            float top=Mathf.Max(0,Screen.height-safe.yMax)*ratio;
-            float bottom=safe.yMin*ratio;
-            float scale=Mathf.Min(lastSize.x/900,(lastSize.y-top-bottom)/1600);
-            if(scale<=0)return;
-            float viewportHeight=(lastSize.y-top-bottom)/scale;
-            panel.anchorMin=panel.anchorMax=Vector2.one*.5f;
-            panel.localScale=Vector3.one*scale;
-            panel.anchoredPosition=new Vector2(0,(bottom-top)*.5f);
-            float extra=(viewportHeight-1600)*.5f;
-            header.anchoredPosition=Vector2.up*(extra-75);
-            nav.anchoredPosition=new Vector2(0,-1480-extra);
-            play.anchoredPosition=new Vector2(play.anchoredPosition.x,-1298-extra);
-            reselect.anchoredPosition=new Vector2(215,-1298-extra);
-            float totalH=lastSize.y/scale, totalW=lastSize.x/scale;
-            var yard=(RectTransform)home.Find("m_Yard");
-            float zoom=Mathf.Min(1.025f,1+extra/2600);
-            decor.localScale=Vector3.one*zoom;
-            // 保持木架位置和挂件坐标一致，长屏只延展没有藏品的天空和地面。
-            float center=747-Mathf.Min(extra*.14f,26);
-            decor.anchoredPosition=new Vector2(0,-center);
-            float uvW=(totalW+4)/(900*zoom);
-            void Strip(RectTransform strip,float start,float end,float topUv,float bottomUv)
-            {
-                Place(strip,450,(start+end)/2,totalW+4,end-start);
-                var img=Component<UnityEngine.UI.RawImage>(strip);
-                img.raycastTarget=false;
-                img.texture=art["home-yard"].texture;
-                img.uvRect=new Rect((1-uvW)/2,bottomUv,uvW,topUv-bottomUv);
-            }
-            float first=center-600*zoom, last=center+600*zoom;
-            Strip(yard,first,last,.875f,.125f);
-            var sky=Node(home,"Sky",0,0,1,1);
-            var ground=Node(home,"Ground",0,0,1,1);
-            sky.SetAsFirstSibling();ground.SetAsFirstSibling();
-            Strip(sky,-extra-top/scale-1,first+1,1,.875f);
-            Strip(ground,last-1,1601+extra+bottom/scale,.125f,0);
+            if(safeAdapter && safeAdapter.isActiveAndEnabled) safeAdapter.Apply();
+            lastViewportSize=viewport.rect.size;
+            lastViewportPosition=viewport.anchoredPosition;
+            var size=home.rect.size;
+            if(size.x<=0 || size.y<=0)return;
+            // 仅对按原画坐标排布的控件换算尺寸，三层全屏容器始终保持单位缩放。
+            float scale=widgetScale=Mathf.Min(size.x/900f,size.y/1600f);
+            float top=Mathf.Max(0,-viewport.offsetMax.y);
+            float bottom=Mathf.Max(0,viewport.offsetMin.y);
+            float extra=Mathf.Max(0,size.y/scale-1600)*.5f;
+            float totalH=lastSize.y/scale, totalW=(lastSize.x+2*Mathf.Abs(lastViewportPosition.x))/scale;
+            header.sizeDelta=new Vector2(0,150*scale);
+            header.anchoredPosition=Vector2.down*(header.sizeDelta.y*.5f);
+            LayoutStat((RectTransform)header.Find("m_Settings"),63,76);
+            LayoutStat(EnergyRoot,217,75);
+            LayoutStat((RectTransform)header.Find("m_CoinsRoot"),452,75);
+            nav.sizeDelta=new Vector2(0,240*scale);
+            // 导航内容在安全区内，九宫底板覆盖至屏幕底边。
+            nav.anchoredPosition=Vector2.zero;
+            plate.offsetMin=new Vector2(-viewport.offsetMin.x,-bottom);
+            plate.offsetMax=new Vector2(-viewport.offsetMax.x,-40*scale);
+            LayoutTabs();
+            LayoutActions();
+            CenterCard(modal);
+            CenterCard(toast,-380);
+            if(deliveryRoot) CenterCard(deliveryRoot);
+            tipMotion.Resize(scale);
+            LayoutScene(size,top,bottom);
             ResizePages(totalW,totalH,extra);
-            var plate=nav.Find("m_Bar") as RectTransform;
-            if(plate)Place(plate,450,53+(300+bottom/scale)/2,totalW+24,300+bottom/scale);
             var curtain=modal.Find("m_Shade") as RectTransform;
             if(curtain)curtain.sizeDelta=new Vector2(totalW+10,totalH*2);
         }
 
+        void LayoutScene(Vector2 size,float top,float bottom)
+        {
+            // 使用原图坐标。屋顶到台阶约为 y=115..1315，控制主体在顶栏和接单按钮之间。
+            const float roof=115f, steps=1315f;
+            var artSize=scene.rect.size;
+            float upper=header.rect.height;
+            float lower=size.y-play.anchoredPosition.y-play.rect.height*widgetScale*.5f;
+            float fit=Mathf.Min(size.x/artSize.x,(lower-upper)/(steps-roof));
+            if(fit<=0)return;
+            float origin=(upper+lower-(roof+steps)*fit)*.5f;
+            scene.localScale=Vector3.one*fit;
+            scene.anchoredPosition=Vector2.up*(size.y*.5f-origin-artSize.y*fit*.5f);
+
+            // 三段共用同一像素密度；超出原画的区域用贴图 Clamp 延展，不拉伸屋顶或地面。
+            float width=Mathf.Max(artSize.x,(lastSize.x+2*Mathf.Abs(lastViewportPosition.x)+2)/fit);
+            float start=Mathf.Min(0,(-top-origin-1)/fit);
+            float end=Mathf.Max(artSize.y,(size.y+bottom-origin+1)/fit);
+            void Strip(UnityEngine.UI.RawImage image,float from,float to)
+            {
+                var rect=image.rectTransform;
+                rect.sizeDelta=new Vector2(width,to-from);
+                rect.anchoredPosition=Vector2.up*((artSize.y-from-to)*.5f);
+                image.uvRect=new Rect((1-width/artSize.x)*.5f,1-to/artSize.y,
+                    width/artSize.x,(to-from)/artSize.y);
+            }
+            Strip(sky,start,artSize.y*.125f);
+            Strip(yard,artSize.y*.125f,artSize.y*.875f);
+            Strip(ground,artSize.y*.875f,end);
+        }
+
+        void CenterCard(RectTransform card,float y=0)
+        {
+            card.anchorMin=card.anchorMax=Vector2.one*.5f;
+            card.anchoredPosition=Vector2.up*(y*widgetScale);
+            card.localScale=Vector3.one*widgetScale;
+        }
+
+        void LayoutStat(RectTransform item,float x,float y)
+        {
+            if(!item)return;
+            item.localScale=Vector3.one*widgetScale;
+            item.anchoredPosition=new Vector2(x-450,-y)*widgetScale;
+        }
+
+        void LayoutActions()
+        {
+            play.anchorMin=play.anchorMax=reselect.anchorMin=reselect.anchorMax=new Vector2(.5f,0);
+            play.localScale=reselect.localScale=Vector3.one*widgetScale;
+            float y=nav.rect.height+(20+play.rect.height*.5f)*widgetScale;
+            play.anchoredPosition=new Vector2(Bag.activeOrder>0 ? -190*widgetScale : 0,y);
+            reselect.anchoredPosition=new Vector2(215*widgetScale,y);
+        }
+
         void BuildTabs()
         {
-            Pic(nav,"Bar","collection-panel",450,203,920,300,true);
+            plate.GetComponent<Image>().type=Image.Type.Sliced;
             string[] keys={"cottage","task","warehouse","book","bag"};
             for(int i=0;i<tabs.Length;i++)
             {
                 int k=i;
-                tabs[i]=Node(nav,"Tab"+i+"Root",0,129,198,211);
+                tabs[i]=(RectTransform)nav.Find("m_Tab"+i+"Root");
                 Bind(tabs[i], () =>
                 {
                     if (active != k) GameFeedback.Pick();
@@ -451,7 +505,7 @@ namespace GameLogic
                 });
                 icons[i]=Pic(tabs[i],"Icon","nav-"+keys[i],99,92,108,96);
                 captions[i]=Text(tabs[i],"Label",L(navKeys[i]),99,166,182,40.8f);
-                if(i<dividers.Length)dividers[i]=Pic(nav,"Line"+i,null,0,144,2,93,false,"AB61294D").rectTransform;
+                if(i<dividers.Length)dividers[i]=(RectTransform)nav.Find("m_Line"+i);
             }
             warehouseDot = Pic(icons[2].rectTransform,"Unread","clay-stat",96,12,21,21,true,"FF453C").gameObject;
             LayoutTabs();
@@ -462,19 +516,28 @@ namespace GameLogic
             float t=transition-1;
             float eased=1+t*t*(2.15f*t+1.15f);
             float left=0;
+            float iconScale=Mathf.Min(nav.rect.width/(tabs.Length*160+100),nav.rect.height/240f);
             for(int i=0;i<tabs.Length;i++)
             {
                 float v=weights[i]=Mathf.LerpUnclamped(from[i],i==active?1:0,eased);
-                float width=160+100*v;
-                Place(tabs[i],left+width/2,130,width,214);
-                left+=width;
-                float z=1+.3f*v;
-                Place(icons[i].rectTransform,width*.5f,94-30*v,108*z,96*z);
+                // 给选中项额外宽度，所有热区首尾相接，最右端始终贴边。
+                float right=i==tabs.Length-1?1:left+(160+100*v)/(tabs.Length*160+100);
+                tabs[i].anchorMin=new Vector2(left,0);
+                tabs[i].anchorMax=new Vector2(right,1);
+                left=right;
+                var icon=icons[i].rectTransform;
+                float z=(1+.3f*v)*iconScale;
+                icon.sizeDelta=new Vector2(108,96)*z;
+                icon.anchoredPosition=Vector2.down*((94-30*v)*iconScale);
                 icons[i].color=new Color(1,1,1,Mathf.Clamp01(.84f+.16f*v));
-                captions[i].rectTransform.anchoredPosition=new Vector2(0,-168+13*v);
-                captions[i].rectTransform.localScale=Vector3.one*((1+.2f*v)/1.2f);
+                captions[i].rectTransform.anchoredPosition=Vector2.down*((180-13*v)*iconScale);
+                captions[i].rectTransform.localScale=Vector3.one*(iconScale*(1+.2f*v)/1.2f);
                 captions[i].color=Color.Lerp(ColorOf("92572B"),ColorOf(Brown),v);
-                if(i<dividers.Length)dividers[i].anchoredPosition=new Vector2(left-450,-144);
+                if(i<dividers.Length)
+                {
+                    dividers[i].localScale=Vector3.one*iconScale;
+                    dividers[i].anchorMin=dividers[i].anchorMax=new Vector2(right,.4f);
+                }
             }
         }
 
@@ -504,7 +567,8 @@ namespace GameLogic
 
         public void Tick()
         {
-            if(lastSize!=root.rect.size || safe!=Screen.safeArea) Resize();
+            if(lastSize!=root.rect.size || safe!=Screen.safeArea || lastViewportSize!=viewport.rect.size ||
+                lastViewportPosition!=viewport.anchoredPosition) Resize();
             if(transition<1){transition=Mathf.Min(1,transition+Time.unscaledDeltaTime*4);LayoutTabs();}
             if(toastTime>0 && (toastTime-=Time.unscaledDeltaTime)<=0)toast.gameObject.SetActive(false);
             TickDaily();
@@ -549,7 +613,8 @@ namespace GameLogic
             bool resume=Bag.activeOrder>0;
             reselect.gameObject.SetActive(active==0 && resume);
             float width=resume ? 400 : 512;
-            Place(play,resume ? 260 : 450,-play.anchoredPosition.y,width,134);
+            play.sizeDelta=new Vector2(width,134);
+            LayoutActions();
             Local(play,"Label",L(resume ? K.order_resume : K.orders_accept),width/2,59,width-50,51);
             Local(reselect,"Label",L(K.revive_orders),175,52,310,40);
             RenderDisplay();
@@ -558,6 +623,7 @@ namespace GameLogic
         void Stat(string name,float x,float w,string key,string value,Action action)
         {
             var r=Pic(header,name+"Root","clay-stat",x,75,w,78,true).rectTransform;
+            LayoutStat(r,x,75);
             Pic(r,"Icon",key,19,37,72,78);
             Text(r,"Value",value,w/2,37,w-102,36);
             Pic(r,"Plus","clay-plus",w-27,37,54,54);
@@ -603,25 +669,27 @@ namespace GameLogic
             if (same) return false;
             tipMotion.Reset();
             selectedSlot = slot;
-            Vector2 center = panel.InverseTransformPoint(slot.position);
+            Vector2 center = (Vector2)panel.InverseTransformPoint(slot.position)/widgetScale;
             Vector2 size = slot.rect.size;
-            if(slot.parent==decor)size*=decor.localScale.x*900f/941;
+            if(slot.parent==decor)size*=scene.localScale.x/widgetScale;
             if (!selection)
                 selection = Pic(panel,"Selected","tips-selected",0,0,1,1,true).rectTransform;
             selection.gameObject.SetActive(true);
             // 开箱页与藏品屋复用同一气泡，选框与气泡都要高于开箱遮罩。
             selection.SetAsLastSibling();
             bubble.SetAsLastSibling();
-            Place(selection,450+center.x,800-center.y,size.x+6,size.y+6);
+            selection.anchorMin=selection.anchorMax=Vector2.one*.5f;
+            selection.anchoredPosition=center*widgetScale;
+            selection.sizeDelta=(size+Vector2.one*6)*widgetScale;
             float half = bubble.rect.width / 2;
             float x = Mathf.Clamp(center.x,half-428,428-half);
             float height = bubble.rect.height;
             float direction = center.y-size.y/2-height-26 < -590 ? 1 : -1;
-            bubble.anchoredPosition = new Vector2(x,center.y+direction*(size.y/2+26+height/2));
+            bubble.anchoredPosition = new Vector2(x,center.y+direction*(size.y/2+26+height/2))*widgetScale;
             var tail = (RectTransform)bubble.Find("m_Tail");
             tail.anchoredPosition = new Vector2(center.x-x,-direction*(height/2+8));
             tail.localScale = new Vector3(1,-direction,1);
-            tipMotion.Open(bubble, bubble, center);
+            tipMotion.Open(bubble, bubble, center*widgetScale);
             return true;
         }
 

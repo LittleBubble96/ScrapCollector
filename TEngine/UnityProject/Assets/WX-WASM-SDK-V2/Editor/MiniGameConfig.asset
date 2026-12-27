@@ -19,8 +19,8 @@ MonoBehaviour:
     assetLoadType: 1
     compressDataPackage: 1
     VideoUrl: 
-    relativeDST: E:/xx/NewText/output
-    DST: E:/xx/NewText/output
+    relativeDST: D:/Work/ScrapCollector/output
+    DST: D:/Work/ScrapCollector/output
     StreamCDN: 
     bundleHashLength: 32
     bundlePathIdentifier: StreamingAssets;

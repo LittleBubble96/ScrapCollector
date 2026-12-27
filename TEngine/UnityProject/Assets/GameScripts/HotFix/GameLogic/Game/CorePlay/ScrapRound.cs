@@ -83,68 +83,6 @@ namespace GameLogic.GamePlay.CorePlay
             }
         }
 
-        // 先试走实际能点到的路径。只在即将卡槽时调整局部绘制顺序，
-        // 避免把桶底的整组物件直接提到开局表面。原始深度跟随物件保存。
-        internal List<int> PlanOpening(Func<List<int>, int, bool> reachable)
-        {
-            var live = new List<int>(OrdinaryCount);
-            for (int i = 0; i < OrdinaryCount; i++) live.Add(i);
-            var tray = new List<int>(SlotCount);
-            var order = new List<int>(OrdinaryCount);
-            int verified = 0;
-
-            while (live.Count > 0)
-            {
-                int pick = -1;
-                int depth = _pieces[live[0]].Layer;
-                // 留两个空位给尚未配对的物件。只剩一个空位时必须直接三消。
-                int needed = tray.Count == SlotCount - 1 ? 2 : 1;
-                for (int j = 0; j < live.Count && tray.Count > 0; j++)
-                {
-                    if (_pieces[live[j]].Layer > depth + 1 && tray.Count < SlotCount - 2) break;
-                    int candidate = _pieces[live[j]].ElementId;
-                    int first = tray.IndexOf(candidate);
-                    if (first < 0 || (needed == 2 && first == tray.LastIndexOf(candidate))) continue;
-                    if (j > 0 && !reachable(live, j)) continue;
-                    pick = j;
-                    break;
-                }
-
-                if (pick < 0 && tray.Count >= SlotCount - 2)
-                {
-                    // 已验证的这一段保留原来的前后关系，补齐件紧随其后。
-                    // 前段清空后，它就是最上方的可点物件。
-                    order.Sort(verified, order.Count - verified, Comparer<int>.Default);
-                    pick = live.FindIndex(index =>
-                    {
-                        int key = _pieces[index].ElementId;
-                        return tray.Contains(key) && (needed == 1 || tray.IndexOf(key) != tray.LastIndexOf(key));
-                    });
-                    verified = order.Count + 1;
-                }
-                if (pick < 0) pick = 0;
-                int index = live[pick];
-                live.RemoveAt(pick);
-                order.Add(index);
-                int id = _pieces[index].ElementId;
-                if (tray.IndexOf(id) == tray.LastIndexOf(id)) tray.Add(id);
-                else
-                {
-                    tray.Remove(id);
-                    tray.Remove(id);
-                }
-            }
-            if (verified == 0) return null;
-            order.Sort(verified, order.Count - verified, Comparer<int>.Default);
-            return order;
-        }
-
-        internal void ApplyOpeningOrder(List<int> order)
-        {
-            var original = _pieces.ToArray();
-            for (int i = 0; i < order.Count; i++) _pieces[i] = original[order[i]];
-        }
-
         internal void RollContainers(GameConfig.gallery.Order order, GameConfig.Tables tables)
         {
             int layer = _pieces[OrdinaryCount-1].Layer + 1;
@@ -208,13 +146,16 @@ namespace GameLogic.GamePlay.CorePlay
             SavedLayout = saved;
         }
 
-        internal GameLogic.Data.OrderSnapshot Snapshot(float[] poses)
+        internal GameLogic.Data.OrderSnapshot Snapshot(float[] poses, GameLogic.Data.OrderSnapshot reuse = null)
         {
             int n = _pieces.Count;
-            var s = new GameLogic.Data.OrderSnapshot { elements = new int[n], layers = new int[n],
+            var s = reuse ?? new GameLogic.Data.OrderSnapshot { elements = new int[n], layers = new int[n],
                 currentLayers = new int[n],
                 containerTypes = _containers.ToArray(),
-                collected = new bool[n], poses = poses, slots = _slots.ToArray() };
+                collected = new bool[n] };
+            s.poses = poses;
+            if (s.slots == null || s.slots.Length != _slots.Count) s.slots = new int[_slots.Count];
+            _slots.CopyTo(s.slots);
             for (int i = 0; i < n; i++)
             {
                 s.elements[i] = _pieces[i].ElementId;

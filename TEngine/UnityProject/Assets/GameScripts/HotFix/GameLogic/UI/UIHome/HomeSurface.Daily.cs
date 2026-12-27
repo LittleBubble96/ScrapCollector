@@ -82,7 +82,7 @@ namespace GameLogic
             Place(sheet,450,190+height*.5f,824,height);
             float offset=Mathf.Min(extra*.55f,150);
             foreach(var p in new[]{album,warehouse,tasks,pageBase,shop})
-                p.anchoredPosition=new Vector2(0,-800+offset);
+                CenterCard(p,offset);
             // 长屏把额外高度分配给行间距，不拉长格子、图标和字体。
             rowSpace=Mathf.Min(360,extra+offset);
             ResizeShop(extra+offset);
@@ -420,6 +420,7 @@ namespace GameLogic
             var image=icon.GetComponent<UnityEngine.UI.Image>();
             image.sprite=art[Icon(kind)];
             image.preserveAspect=true;
+            icon.localScale=Vector3.one*widgetScale;
             icon.position=origin.position;
             icon.DOMove(target.position,.42f).SetEase(Ease.InOutQuad)
                 .SetLink(root.gameObject).OnComplete(()=>icon.gameObject.SetActive(false));

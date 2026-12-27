@@ -46,9 +46,9 @@ namespace GameLogic
             foreach (var row in tables.TbDisplay.DataList.OrderBy(r => r.Layer).ThenBy(r => r.Id))
             {
                 if (Bag.Level(row.CollectibleId, rules) != row.Level) continue;
-                var node = Node(decor, "Display" + row.Id + "Root", row.X * 900f/941,
-                    (row.Y - row.H*.5f) * 1600f/1672, row.W, row.H);
-                node.localScale = Vector3.one * (900f/941);
+                var node = Node(decor, "Display" + row.Id + "Root", row.X,
+                    row.Y - row.H*.5f, row.W, row.H);
+                node.localScale = Vector3.one;
                 node.SetAsLastSibling();
                 if (row.HookX != 0)
                 {
