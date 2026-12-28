@@ -21,11 +21,11 @@ namespace Launcher
 
             if (m_uiRoot == null)
             {
-                Debug.LogError($"======== 找不到 UIRoot 节点 请检查资源路径或Hierarchy窗口中的游戏对象 ========");
+                TEngine.Log.Error($"======== 找不到 UIRoot 节点 请检查资源路径或Hierarchy窗口中的游戏对象 ========");
                 return;
             }
 
-            Debug.Log("======== 初始化 LauncherMgr 完成 ========");
+            TEngine.Log.Info("======== 初始化 LauncherMgr 完成 ========");
         }
 
         public static void ShowUI<T>(object param = null) where T : UIBase, new()
@@ -33,7 +33,7 @@ namespace Launcher
             string uiName = typeof(T).Name;
             if (string.IsNullOrEmpty(uiName))
             {
-                Debug.LogWarning($"======== LauncherMgr.ShowUI UIName 为空 ========");
+                TEngine.Log.Warning($"======== LauncherMgr.ShowUI UIName 为空 ========");
                 return;
             }
             
@@ -79,7 +79,7 @@ namespace Launcher
         {
             if (string.IsNullOrEmpty(uiName))
             {
-                Debug.LogWarning($"======== LauncherMgr.HideUI UIName 为空 ========");
+                TEngine.Log.Warning($"======== LauncherMgr.HideUI UIName 为空 ========");
                 return;
             }
 

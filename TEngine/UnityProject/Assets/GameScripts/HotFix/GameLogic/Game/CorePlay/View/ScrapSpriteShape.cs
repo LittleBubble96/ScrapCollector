@@ -1,68 +1,68 @@
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 
 namespace GameLogic.GamePlay.CorePlay.View
 {
-    /// <summary>缓存 Unity 导入的精灵网格，点击按轮廓命中，遮挡按轮廓上的采样点估算。</summary>
-    internal sealed class ScrapSpriteShape
+    internal sealed class ScrapMask
     {
-        private readonly Vector2[] _vertices;
-        private readonly ushort[] _triangles;
-        private readonly Bounds _bounds;
+        public readonly int Size;
+        public readonly ulong Samples;
+        public readonly byte[] Bits, Edge;
 
-        public readonly Sprite Sprite;
-        public readonly float Side;
-        public readonly Vector2[] Samples;
-        // 排布时会反复检测候选位置。缓存精灵轮廓的小网格，点击仍使用三角形精确判断。
-        private const int MaskSize = 16;
-        private readonly bool[] _supportMask = new bool[MaskSize * MaskSize];
-        private readonly Vector2 _maskScale;
-        private readonly Vector2 _min;
-        private readonly uint[] _coverage = new uint[32];
-
-        public ScrapSpriteShape(Sprite sprite)
+        private ScrapMask(BinaryReader reader)
         {
-            Sprite = sprite;
-            _vertices = sprite.vertices;
-            _projected = new Vector2[_vertices.Length];
-            _triangles = sprite.triangles;
-            _bounds = sprite.bounds;
-            Side = Mathf.Max(_bounds.size.x, _bounds.size.y);
-
-            const int sampleSize = 8;
-            var samples = new List<Vector2>();
-            for (int y = 0; y < sampleSize; y++)
-            for (int x = 0; x < sampleSize; x++)
-            {
-                Vector2 point = (Vector2)_bounds.min + Vector2.Scale(_bounds.size,
-                    new Vector2((x + 0.5f) / sampleSize, (y + 0.5f) / sampleSize));
-                if (Contains(point)) samples.Add(point);
-            }
-            Samples = samples.ToArray();
-            _min = _bounds.min;
-            _maskScale = new Vector2(MaskSize / _bounds.size.x, MaskSize / _bounds.size.y);
-            // 仅遍历各三角形包围盒内的格心。点击和容器相交仍使用原始网格。
-            for (int i = 0; i < _triangles.Length; i += 3)
-            {
-                Vector2 a = _vertices[_triangles[i]], b = _vertices[_triangles[i+1]], c = _vertices[_triangles[i+2]];
-                var lo = Vector2.Scale(Vector2.Min(a, Vector2.Min(b, c)) - _min, _maskScale) * 2;
-                var hi = Vector2.Scale(Vector2.Max(a, Vector2.Max(b, c)) - _min, _maskScale) * 2;
-                int endX = Mathf.Min(31, Mathf.FloorToInt(hi.x));
-                int endY = Mathf.Min(31, Mathf.FloorToInt(hi.y));
-                for (int y = Mathf.Max(0, Mathf.FloorToInt(lo.y)); y <= endY; y++)
-                for (int x = Mathf.Max(0, Mathf.FloorToInt(lo.x)); x <= endX; x++)
-                {
-                    var p = _min + new Vector2((x + .5f) / (2 * _maskScale.x), (y + .5f) / (2 * _maskScale.y));
-                    if (Inside(a, b, c, p)) _coverage[y] |= 1u << x;
-                }
-            }
-            for (int y = 0; y < MaskSize; y++)
-            for (int x = 0; x < MaskSize; x++)
-                _supportMask[y * MaskSize + x] = Contains(_min +
-                    new Vector2((x + .5f) / _maskScale.x, (y + .5f) / _maskScale.y));
+            Size = reader.ReadByte();
+            if (Size != 64 && Size != 128) throw new InvalidDataException("ScrapMasks size");
+            Samples = reader.ReadUInt64();
+            Bits = reader.ReadBytes(Size * Size / 8);
+            int count = reader.ReadUInt16();
+            Edge = reader.ReadBytes(count);
+            if (Samples == 0 || count == 0 || (count & 1) != 0 || Edge.Length != count)
+                throw new InvalidDataException("ScrapMasks data");
         }
 
-        // 使用落点矩阵投影原始轮廓包围盒，不受美术子节点的回弹缩放影响。
+        public static Dictionary<string, ScrapMask> Read(byte[] data)
+        {
+            using var reader = new BinaryReader(new MemoryStream(data, false));
+            if (reader.ReadInt32() != 0x314D4353) throw new InvalidDataException("ScrapMasks header");
+            int count = reader.ReadInt32();
+            var masks = new Dictionary<string, ScrapMask>();
+            for (int i = 0; i < count; i++) masks.Add(reader.ReadString(), new ScrapMask(reader));
+            return masks;
+        }
+    }
+
+    internal sealed class ScrapSpriteShape
+    {
+        public readonly Sprite Sprite;
+        public readonly Sprite Shadow;
+        public readonly float Side;
+        public readonly Vector2[] Samples;
+        private readonly Bounds _bounds;
+        private readonly Vector2 _min, _scale;
+        private readonly ScrapMask _mask;
+
+        public ScrapSpriteShape(Sprite sprite, ScrapMask mask, Sprite shadow = null)
+        {
+            Sprite = sprite;
+            Shadow = shadow;
+            _mask = mask;
+            // 以原图坐标为准，独立于图集 UV、裁边和 Sprite 渲染网格。
+            var size = sprite.rect.size / sprite.pixelsPerUnit;
+            _min = -sprite.pivot / sprite.pixelsPerUnit;
+            _bounds = new Bounds(_min + size * .5f, size);
+            _scale = new Vector2(mask.Size / size.x, mask.Size / size.y);
+            Side = Mathf.Max(size.x, size.y);
+            int count = 0;
+            for (ulong bits = mask.Samples; bits != 0; bits &= bits - 1) count++;
+            Samples = new Vector2[count];
+            int next = 0;
+            for (int i = 0; i < 64; i++)
+                if ((mask.Samples & (1UL << i)) != 0)
+                    Samples[next++] = _min + Vector2.Scale(size, new Vector2(i % 8 + .5f, i / 8 + .5f)) / 8;
+        }
+
         public Rect ProjectBounds(Matrix4x4 pose)
         {
             var center = pose.MultiplyPoint3x4(_bounds.center);
@@ -72,79 +72,73 @@ namespace GameLogic.GamePlay.CorePlay.View
             return Rect.MinMaxRect(center.x - x, center.y - y, center.x + x, center.y + y);
         }
 
-        public bool CoversSample(Vector2 point)
-        {
-            int x = Mathf.FloorToInt((point.x - _min.x) * _maskScale.x * 2);
-            int y = Mathf.FloorToInt((point.y - _min.y) * _maskScale.y * 2);
-            return (uint)x < 32 && (uint)y < 32 && (_coverage[y] & (1u << x)) != 0;
-        }
-
-        public bool SupportsPoint(Vector2 point)
-        {
-            int x = Mathf.FloorToInt((point.x - _min.x) * _maskScale.x);
-            int y = Mathf.FloorToInt((point.y - _min.y) * _maskScale.y);
-            return (uint)x < MaskSize && (uint)y < MaskSize && _supportMask[y * MaskSize + x];
-        }
-
-        // 判断容器是否完全露出以播放提示。把上层网格投影到容器局部空间，逐对检测三角形，
-        // 避免稀疏采样漏掉边角相交。仅在布局或邻居位置变化时计算。
-        private readonly Vector2[] _projected;
-
-        public bool Intersects(ScrapSpriteShape other, Matrix4x4 toOther)
-        {
-            for (int i = 0; i < _vertices.Length; i++)
-                _projected[i] = toOther.MultiplyPoint3x4(_vertices[i]);
-
-            for (int i = 0; i < _triangles.Length; i += 3)
-            {
-                Vector2 a = _projected[_triangles[i]];
-                Vector2 b = _projected[_triangles[i+1]];
-                Vector2 c = _projected[_triangles[i+2]];
-                for (int j = 0; j < other._triangles.Length; j += 3)
-                {
-                    Vector2 d = other._vertices[other._triangles[j]];
-                    Vector2 e = other._vertices[other._triangles[j+1]];
-                    Vector2 f = other._vertices[other._triangles[j+2]];
-                    if (!Separated(a,b,c,d,e,f) && !Separated(d,e,f,a,b,c)) return true;
-                }
-            }
-            return false;
-        }
-
-        private static bool Separated(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Vector2 e, Vector2 f)
-        {
-            // 两个三角形只接触、没有面积重叠时，允许拾取。
-            bool Outside(Vector2 start, Vector2 end, Vector2 inside)
-            {
-                Vector2 edge = end - start;
-                float sign = Mathf.Sign(Cross(edge,inside-start));
-                return sign * Cross(edge,d-start) <= 0 && sign * Cross(edge,e-start) <= 0 &&
-                       sign * Cross(edge,f-start) <= 0;
-            }
-            return Outside(a,b,c) || Outside(b,c,a) || Outside(c,a,b);
-        }
-
         public bool Contains(Vector2 point)
         {
-            if (!_bounds.Contains(point)) return false;
-            for (int i = 0; i < _triangles.Length; i += 3)
+            int x = Mathf.FloorToInt((point.x - _min.x) * _scale.x);
+            int y = Mathf.FloorToInt((point.y - _min.y) * _scale.y);
+            return Hit(x, y);
+        }
+
+        private bool Hit(int x, int y)
+        {
+            int n = _mask.Size;
+            return (uint)x < n && (uint)y < n &&
+                   (_mask.Bits[(y * n + x) >> 3] & (1 << (x & 7))) != 0;
+        }
+
+        public bool CoversSample(Vector2 point) => Contains(point);
+
+        // 将支撑物的平移、逆旋转、缩放和栅格映射合并，每对候选只计算一次。
+        internal readonly struct SupportProjection
+        {
+            private readonly ScrapSpriteShape _shape;
+            private readonly float _ax, _bx, _ay, _by, _tx, _ty;
+
+            internal SupportProjection(ScrapSpriteShape shape, Vector2 pos, Vector2 axis, float scale)
             {
-                Vector2 a = _vertices[_triangles[i]];
-                Vector2 b = _vertices[_triangles[i + 1]];
-                Vector2 c = _vertices[_triangles[i + 2]];
-                if (Inside(a, b, c, point)) return true;
+                _shape = shape;
+                float x = shape._scale.x / scale, y = shape._scale.y / scale;
+                _ax = axis.x * x;
+                _bx = axis.y * x;
+                _ay = -axis.y * y;
+                _by = axis.x * y;
+                _tx = -shape._min.x * shape._scale.x - pos.x * _ax - pos.y * _bx;
+                _ty = -shape._min.y * shape._scale.y - pos.x * _ay - pos.y * _by;
+            }
+
+            public bool Contains(Vector2 p) => _shape.Hit(
+                Mathf.FloorToInt(_ax * p.x + _bx * p.y + _tx),
+                Mathf.FloorToInt(_ay * p.x + _by * p.y + _ty));
+        }
+
+        internal SupportProjection ProjectSupport(Vector2 pos, Vector2 axis, float scale) =>
+            new SupportProjection(this, pos, axis, scale);
+
+        // 容器先测内部采样，再双向投影细边界，处理旋转、缩放和完全包含。
+        public bool Intersects(ScrapSpriteShape other, Matrix4x4 toOther, Matrix4x4 fromOther)
+        {
+            foreach (var p in Samples)
+                if (other.Contains(toOther.MultiplyPoint3x4(p))) return true;
+            return EdgeHits(other, toOther) || other.EdgeHits(this, fromOther);
+        }
+
+        private bool EdgeHits(ScrapSpriteShape other, Matrix4x4 m)
+        {
+            // 合并坐标变换，循环内只计算目标栅格位置。
+            float sx = other._scale.x, sy = other._scale.y;
+            float ax = sx * m.m00 / _scale.x, bx = sx * m.m01 / _scale.y;
+            float ay = sy * m.m10 / _scale.x, by = sy * m.m11 / _scale.y;
+            Vector2 offset = (Vector2)m.MultiplyPoint3x4(_min) - other._min;
+            float tx = sx * offset.x + .5f * (ax + bx);
+            float ty = sy * offset.y + .5f * (ay + by);
+            var edge = _mask.Edge;
+            for (int i = 0; i < edge.Length; i += 2)
+            {
+                int x = edge[i], y = edge[i + 1];
+                if (other.Hit(Mathf.FloorToInt(ax*x + bx*y + tx), Mathf.FloorToInt(ay*x + by*y + ty)))
+                    return true;
             }
             return false;
         }
-
-        private static bool Inside(Vector2 a, Vector2 b, Vector2 c, Vector2 point)
-        {
-            float ab = Cross(b - a, point - a);
-            float bc = Cross(c - b, point - b);
-            float ca = Cross(a - c, point - c);
-            return (ab >= 0f && bc >= 0f && ca >= 0f) || (ab <= 0f && bc <= 0f && ca <= 0f);
-        }
-
-        private static float Cross(Vector2 a, Vector2 b) => a.x * b.y - a.y * b.x;
     }
 }

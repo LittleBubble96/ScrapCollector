@@ -1,5 +1,7 @@
 # 巷口回收站 UI 资源与图集规范
 
+局内物件采用离线 Alpha 遮罩。替换 GameElement 或 CommonIcon 的切图时，请同步检查[物件遮罩与性能验收](物件遮罩与性能验收.md)并提交生成的 ScrapMasks.bytes。
+
 适用工程为 `TEngine/UnityProject`，版本为 Unity 2022.3.62f2，界面沿用 uGUI。旧接入文档里的切图路径以本页和[图片清单](图集治理验收/图片清单.csv)为准。
 
 ## 资源放置

@@ -19,12 +19,14 @@ namespace GameLogic
     public class GameManager : Singleton<GameManager>
     {
         private CorePlayView _corePlayView;
-        // 仅持有资源引用，不提前实例化窗口，避免触发引导/结算的业务回调。
+        // 预加载句柄持有到模块释放。主页首帧之后才预建局内窗口。
         private readonly Dictionary<string, AssetHandle> _uiPreloadHandles = new Dictionary<string, AssetHandle>();
         private bool _released;
         private const int FinishDelayMilliseconds = 700;
         private CancellationTokenSource _finishDelayCancellation;
         private bool _isStartingLevel;
+        private bool _leavingRound;
+        internal double EntryStartedAt { get; private set; }
 
         private GameCacheManager _cacheManager;
         public CorePlayGamePlay CurrentGamePlay { get; private set; }
@@ -140,7 +142,7 @@ namespace GameLogic
         // ================ 启动玩法 ================
 
         public CollectionData Collection => _cacheManager.CacheData.collection;
-        public bool ChangingOrder => _isStartingLevel;
+        public bool ChangingOrder => _isStartingLevel || _leavingRound;
         public UniTask StartOrder(int id)
         {
             if (id <= 0 || Collection.HasRewards || Collection.orderOffers == null || Array.IndexOf(Collection.orderOffers, id) < 0)
@@ -157,29 +159,42 @@ namespace GameLogic
 
         private async UniTask StartCorePlay(int levelId, string entry)
         {
-            if (_isStartingLevel) return;
+            if (ChangingOrder) return;
+            EntryStartedAt = Time.realtimeSinceStartupAsDouble;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            EntryPerf.Begin(entry, EntryStartedAt);
+#endif
             if (ConfigSystem.Instance.Tables.TbOrder.GetOrDefault(levelId) == null) return;
             // 订单 ID 对应具体订单。选单确认一律新开，只有主页继续游戏才读取旧局。
             int previousOrder = Collection.activeOrder;
             var previousBoard = Collection.board;
             bool charge = entry != "resume";
-            if (charge) EnergySystem.Sync();
+            if (charge)
+                using (EntryPerf.Sample(EntryPerf.Stage.EnergySync)) EnergySystem.Sync();
             int cost = charge ? ConfigSystem.Instance.Tables.TbRule.Get(1).Cost : 0;
             if (cost > PropDefine.Energy) return;
             _isStartingLevel = true;
             try
             {
-                PreloadGameplayUI();
-                
-
+                using (EntryPerf.Sample(EntryPerf.Stage.Preload))
+                    PreloadGameplayUI();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                double viewStart = Time.realtimeSinceStartupAsDouble;
+#endif
                 await EnsureViewAsync();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                EntryPerf.ViewWait = Time.realtimeSinceStartupAsDouble - viewStart;
+#endif
                 if (_released) return;
-                _corePlayView.gameObject.SetActive(true);
-                _corePlayView.Initialize(CurrentGamePlay);
-                _corePlayView.OnEnterGameAnim();
+                using (EntryPerf.Sample(EntryPerf.Stage.InitView))
+                {
+                    _corePlayView.gameObject.SetActive(true);
+                    _corePlayView.Initialize(CurrentGamePlay);
+                }
                 if (charge)
                 {
-                    if (!EnergySystem.Change(-cost, publish: false)) return;
+                    using (EntryPerf.Sample(EntryPerf.Stage.Charge))
+                        if (!EnergySystem.Change(-cost, publish: false)) return;
                     Collection.activeOrder = levelId;
                     Collection.board = null;
                 }
@@ -196,11 +211,30 @@ namespace GameLogic
                     }
                 }
                 if (!started) return;
+                _corePlayView.OnEnterGameAnim();
                 if (charge) EnergySystem.Publish();
 
                 Log.Info($"[GameManager] CorePlay 启动，当前关卡: {levelId}");
-                GameModule.UI.HideUI<UIHome>();
-                GameModule.UI.ShowUIAsync<UICorePlay>();
+                var home = await GameModule.UI.GetUIAsyncAwait<UIHome>();
+                home?.ExitAds();
+                try
+                {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                    double uiStart = Time.realtimeSinceStartupAsDouble;
+#endif
+                    await GameModule.UI.ShowUIAsyncAwait<UICorePlay>();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                    EntryPerf.UIWait = Time.realtimeSinceStartupAsDouble - uiStart;
+#endif
+                    GameModule.UI.HideUI<UIHome>();
+                }
+                catch (Exception e)
+                {
+                    TEngine.Log.Error(e);
+                    GameModule.UI.DestroyUI<UICorePlay>();
+                    EndRound();
+                    GameModule.UI.ShowUIAsync<UIHome>();
+                }
                 
                 
             }
@@ -215,8 +249,10 @@ namespace GameLogic
             bool loaded =
                     _corePlayGamePlay.BeginOrder(Collection, entry);
             if (!loaded) return false;
-            if (entry == "order") Collection.ReplaceAccepted(ConfigSystem.Instance.Tables,levelId);
-            if (!_corePlayGamePlay.IsGameOver()) SaveGameProgress();
+            if (entry == "order")
+                using (EntryPerf.Sample(EntryPerf.Stage.ReplaceOrder)) Collection.ReplaceAccepted(ConfigSystem.Instance.Tables, levelId);
+            if (!_corePlayGamePlay.IsGameOver())
+                using (EntryPerf.Sample(EntryPerf.Stage.SaveGame)) SaveGameProgress();
             return true;
         }
         
@@ -228,12 +264,35 @@ namespace GameLogic
             if (_released || _isStartingLevel || CurrentGamePlay?.IsGameRunning == true) return;
             try
             {
+                WarmCoreWindowAsync().Forget();
                 await EnsureViewAsync();
                 if (!_released && !_isStartingLevel) await _corePlayView.ScrapView.WarmAsync();
             }
             catch (Exception e)
             {
                 Log.Warning($"[Scrap] 预热中断，进关时按需加载: {e.Message}");
+            }
+        }
+
+        private async UniTask WarmCoreWindowAsync()
+        {
+            if (!_uiPreloadHandles.TryGetValue(nameof(UICorePlay), out var handle)) return;
+            try
+            {
+                // 避开首页淡入和启动遮罩，快速接单时让正常打开流程接管。
+                while (!_released && !ChangingOrder && !handle.IsDone && GameModule.UI.HasWindow<UIHome>())
+                    await UniTask.NextFrame();
+                if (_released || ChangingOrder || handle.Status != EOperationStatus.Succeed) return;
+                var home = await GameModule.UI.GetUIAsyncAwait<UIHome>();
+                while (!_released && !ChangingOrder && home != null && home.IsOpen && home.IsAnimating)
+                    await UniTask.NextFrame();
+                if (_released || ChangingOrder || home == null || !home.Visible || GameModule.UI.HasWindow<UICorePlay>()) return;
+                using (EntryPerf.Sample(EntryPerf.Stage.WarmUI))
+                    GameModule.UI.WarmWindow<UICorePlay>(handle.AssetObject as GameObject);
+            }
+            catch (Exception e)
+            {
+                Log.Warning($"[Scrap] 局内窗口预热失败，进局时按需创建: {e.Message}");
             }
         }
 
@@ -336,7 +395,11 @@ namespace GameLogic
 
         public void RetryScrapRound()
         {
-            if (_corePlayGamePlay.Scrap?.State != ScrapRoundState.Full || PropDefine.Energy <= 0) return;
+            if (ChangingOrder || _corePlayGamePlay.Scrap?.State != ScrapRoundState.Full || PropDefine.Energy <= 0) return;
+            EntryStartedAt = Time.realtimeSinceStartupAsDouble;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            EntryPerf.Begin("retry", EntryStartedAt);
+#endif
             var previous = Collection.board;
             Collection.board = null;
             if (TryLoadPlayableLevel(_corePlayGamePlay.CurrentLevelId, "retry"))
@@ -354,8 +417,43 @@ namespace GameLogic
 
         private void LeaveRound(bool showOrders)
         {
-            EndRound();
-            GameModule.UI.ShowUIAsync<UIHome>(showOrders);
+            if (ChangingOrder || _released) return;
+            LeaveRoundAsync(showOrders).Forget();
+        }
+
+        private async UniTask LeaveRoundAsync(bool showOrders)
+        {
+            _leavingRound = true;
+            var events = EventSystem.current;
+            bool restore = events != null && events.enabled;
+            using var interaction = UIInteractionLock.Acquire();
+            try
+            {
+                if (restore) events.enabled = false;
+                var core = await GameModule.UI.GetUIAsyncAwait<UICorePlay>();
+                core?.ExitAds();
+                // 缓存的主页也要完成刷新和淡入，才能撤掉旧盘面。
+                var home = await GameModule.UI.ShowUIAsyncAwait<UIHome>(showOrders);
+                float deadline = Time.realtimeSinceStartup + 2f;
+                while (!_released && home.IsOpen && home.IsAnimating && Time.realtimeSinceStartup < deadline)
+                    await UniTask.NextFrame();
+                if (_released) return;
+                if (!home.Visible || home.IsAnimating)
+                    throw new InvalidOperationException("UIHome did not become visible");
+                EndRound();
+            }
+            catch (Exception e)
+            {
+                TEngine.Log.Error(e);
+                if (_released || CurrentView == null || !GameModule.UI.HasWindow<UICorePlay>()) return;
+                GameModule.UI.DestroyUI<UIHome>();
+                GameModule.UI.ShowUIAsync<UICorePlay>();
+            }
+            finally
+            {
+                if (restore && events != null) events.enabled = true;
+                _leavingRound = false;
+            }
         }
 
         internal void EndRound()
@@ -367,7 +465,7 @@ namespace GameLogic
             _corePlayView?.OnEndGameAnim();
             CurrentGamePlay?.EndGame();
             
-            GameModule.UI.HideUI<UICorePlay>();
+            GameModule.UI.CloseUI<UICorePlay>();
             
             
         }

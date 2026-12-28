@@ -91,7 +91,16 @@ namespace TEngine
         /// </summary>
         public string[] GetBuildModeDefines()
         {
-            return ParseDefines(BuildMode == EBuildMode.Release ? ReleaseDefines : DevelopDefines);
+            if (BuildMode != EBuildMode.Release) return ParseDefines(DevelopDefines);
+            // Release 配置可能从当前平台复制而来。仅过滤 TEngine 日志宏，保留微信和其他业务开关。
+            return System.Array.FindAll(ParseDefines(ReleaseDefines), symbol => symbol switch
+            {
+                "ENABLE_LOG" or "ENABLE_DEBUG_LOG" or "ENABLE_INFO_LOG" or "ENABLE_WARNING_LOG" or
+                "ENABLE_ERROR_LOG" or "ENABLE_FATAL_LOG" or "ENABLE_DEBUG_AND_ABOVE_LOG" or
+                "ENABLE_INFO_AND_ABOVE_LOG" or "ENABLE_WARNING_AND_ABOVE_LOG" or
+                "ENABLE_ERROR_AND_ABOVE_LOG" or "ENABLE_FATAL_AND_ABOVE_LOG" => false,
+                _ => true
+            });
         }
 
         /// <summary>

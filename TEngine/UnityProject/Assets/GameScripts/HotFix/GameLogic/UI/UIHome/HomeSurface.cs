@@ -439,32 +439,37 @@ namespace GameLogic
 
         void LayoutScene(Vector2 size,float top,float bottom)
         {
-            // 使用原图坐标。屋顶到台阶约为 y=115..1315，控制主体在顶栏和接单按钮之间。
-            const float roof=115f, steps=1315f;
+            // 保留藏品使用的 941×1672 画布。扩图只增加横向画面，不改变摆放坐标。
+            const float roof=115f, steps=1315f, skyEnd=64f, grassStart=1324f;
             var artSize=scene.rect.size;
             float upper=header.rect.height;
             float lower=size.y-play.anchoredPosition.y-play.rect.height*widgetScale*.5f;
-            float fit=Mathf.Min(size.x/artSize.x,(lower-upper)/(steps-roof));
+            float fit=.95f*Mathf.Min(size.x/artSize.x,(lower-upper)/(steps-roof));
             if(fit<=0)return;
             float origin=(upper+lower-(roof+steps)*fit)*.5f;
             scene.localScale=Vector3.one*fit;
             scene.anchoredPosition=Vector2.up*(size.y*.5f-origin-artSize.y*fit*.5f);
 
-            // 三段共用同一像素密度；超出原画的区域用贴图 Clamp 延展，不拉伸屋顶或地面。
-            float width=Mathf.Max(artSize.x,(lastSize.x+2*Mathf.Abs(lastViewportPosition.x)+2)/fit);
+            // 以原画高度换算扩图宽度，居中裁切左右环境。超宽窗口由纹理 U 轴镜像补景。
+            float textureWidth=artSize.y*yard.texture.width/yard.texture.height;
+            float width=(lastSize.x+2*Mathf.Abs(lastViewportPosition.x)+2)/fit;
+            float uWidth=width/textureWidth;
             float start=Mathf.Min(0,(-top-origin-1)/fit);
             float end=Mathf.Max(artSize.y,(size.y+bottom-origin+1)/fit);
-            void Strip(UnityEngine.UI.RawImage image,float from,float to)
+
+            void Strip(UnityEngine.UI.RawImage image,float from,float to,float sourceTop,float sourceBottom)
             {
                 var rect=image.rectTransform;
                 rect.sizeDelta=new Vector2(width,to-from);
                 rect.anchoredPosition=Vector2.up*((artSize.y-from-to)*.5f);
-                image.uvRect=new Rect((1-width/artSize.x)*.5f,1-to/artSize.y,
-                    width/artSize.x,(to-from)/artSize.y);
+                image.uvRect=new Rect((1-uWidth)*.5f,1-sourceBottom/artSize.y,
+                    uWidth,(sourceBottom-sourceTop)/artSize.y);
             }
-            Strip(sky,start,artSize.y*.125f);
-            Strip(yard,artSize.y*.125f,artSize.y*.875f);
-            Strip(ground,artSize.y*.875f,end);
+
+            // 只有桅杆上方的蓝天、台阶下方的草地吸收额外高度。
+            Strip(sky,start,skyEnd,0,skyEnd);
+            Strip(yard,skyEnd,grassStart,skyEnd,grassStart);
+            Strip(ground,grassStart,end,grassStart,artSize.y);
         }
 
         void CenterCard(RectTransform card,float y=0)

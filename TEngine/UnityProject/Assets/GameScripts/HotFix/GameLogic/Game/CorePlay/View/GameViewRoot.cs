@@ -1,5 +1,4 @@
-﻿using DG.Tweening;
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace GameLogic.GamePlay.CorePlay.View
 {
@@ -31,7 +30,6 @@ namespace GameLogic.GamePlay.CorePlay.View
             return null;
         }
 
-        private Sequence _rootSeq;
         private readonly Transform[] _slots = new Transform[ScrapRound.SlotCount];
         private readonly Vector3[] _slotCenters = new Vector3[ScrapRound.SlotCount];
         private SpriteRenderer _rack;
@@ -197,14 +195,16 @@ namespace GameLogic.GamePlay.CorePlay.View
             // 桶身上缘延伸到圆角背后，最前面的桶沿负责包边和接触阴影。
             _front.sortingOrder = 500;
             _rim.sortingOrder = 501;
-            SetScrapVisible(false);
+            backGround.gameObject.SetActive(false);
+            SetScrapVisible(false, false, false);
         }
 
-        public void SetScrapVisible(bool visible)
+        public void SetScrapVisible(bool slots, bool bin, bool pieces)
         {
-            backGround.gameObject.SetActive(visible);
-            slotRoot.gameObject.SetActive(visible);
-            characterIkRoot.gameObject.SetActive(visible);
+            // 生成中的废品只隐藏 Content，桶、槽和砖墙无需等待堆叠计算。
+            ScrapContent.gameObject.SetActive(pieces);
+            slotRoot.gameObject.SetActive(slots);
+            characterIkRoot.gameObject.SetActive(bin);
         }
 
         public void LayoutScrapSlots(SlotViewLayoutData layout)
@@ -230,20 +230,14 @@ namespace GameLogic.GamePlay.CorePlay.View
         public void OnEnterGameAnim()
         {
             BgAdapter();
-            bg.color = new Color(1, 1, 1, 0);
-            backGround.color = new Color(1, 1, 1, 0);
-            _rootSeq?.Kill();
-            _rootSeq = DOTween.Sequence();
-            _rootSeq.Append(bg.DOFade(1, 0.5f));
-            _rootSeq.Join(backGround.DOFade(1, 0.5f));
+            bg.color = backGround.color = Color.white;
+            backGround.gameObject.SetActive(true);
         }
 
         public void OnEndGameAnim()
         {
-            _rootSeq?.Kill();
-            _rootSeq = DOTween.Sequence();
-            _rootSeq.Append(bg.DOFade(0, 0.5f));
-            _rootSeq.Append(backGround.DOFade(0, 0.5f));
+            backGround.gameObject.SetActive(false);
+            bg.color = Color.clear;
         }
 
         private void BgAdapter()

@@ -48,8 +48,6 @@ public class DisStripCode : MonoBehaviour
 
     private void RegisterType<T>()
     {
-#if UNITY_EDITOR && false
-      Debug.Log($"DisStripCode RegisterType :{typeof(T)}");
-#endif
+        // 保留泛型实例供 AOT 生成，运行时无需输出。
     }
 }

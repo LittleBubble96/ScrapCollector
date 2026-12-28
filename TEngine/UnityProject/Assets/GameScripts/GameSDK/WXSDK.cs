@@ -228,7 +228,7 @@ namespace GameSDK
         private void CompletedLevelUploadFailed(int levelId, string message)
         {
             _completedLevelUploading = false;
-            UnityEngine.Debug.LogWarning($"[Leaderboard] ToLevel={levelId} 上传失败: {message}");
+            TEngine.Log.Warning($"[Leaderboard] ToLevel={levelId} 上传失败: {message}");
             // 保留待上传值，下次通关再尝试；已有更高关卡等待时直接提交最新值。
             if (_pendingCompletedLevel > levelId) FlushCompletedLevel();
         }
@@ -243,7 +243,7 @@ namespace GameSDK
                 {
                     _recommendUnsupported = true;
                     _recommendCanShow = null;
-                    UnityEngine.Debug.LogWarning("[Recommend] 当前基础库不支持评价与推荐组件");
+                    TEngine.Log.Warning("[Recommend] 当前基础库不支持评价与推荐组件");
                     return;
                 }
                 _recommendPageManager ??= WX.CreatePageManager();
@@ -295,7 +295,7 @@ namespace GameSDK
             _recommendLoading = false;
             _recommendShowing = false;
             _recommendCanShow = null;
-            UnityEngine.Debug.LogWarning($"[Recommend] {stage} failed: {message}");
+            TEngine.Log.Warning($"[Recommend] {stage} failed: {message}");
         }
 
         public void ReportEvent(string eventId , Dictionary<string,string> data)

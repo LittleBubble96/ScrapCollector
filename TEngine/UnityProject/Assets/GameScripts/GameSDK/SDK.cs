@@ -10,7 +10,7 @@ namespace GameSDK
         private static ISdk _sdk;
         private static SdkSession _session = NewSession();
         private static SdkSession NewSession() => new SdkSession(
-            () => Time.realtimeSinceStartupAsDouble, message => Debug.LogWarning(message));
+            () => Time.realtimeSinceStartupAsDouble, message => TEngine.Log.Warning(message));
         public static bool IsLoggedIn => _session.IsLoggedIn;
         public static SdkLoginState LoginState => _session.LoginState;
         public static string OpenId => _session.OpenId;
@@ -38,7 +38,7 @@ namespace GameSDK
 #elif UNITY_WEBGL
             _sdk = new WXSDK();
 #else
-            Debug.LogWarning("[SDK] Unsupported platform; BI remains buffered.");
+            TEngine.Log.Warning("[SDK] Unsupported platform; BI remains buffered.");
             return;
 #endif
             var runner = new GameObject("SDKRuntime");

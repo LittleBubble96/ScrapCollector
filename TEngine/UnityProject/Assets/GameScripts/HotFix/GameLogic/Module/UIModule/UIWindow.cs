@@ -369,18 +369,18 @@ namespace GameLogic
                     if (isAsync)
                     {
                         var uiInstance = await UIModule.Resource.LoadGameObjectAsync(location, parent: UIModule.UIRoot);
-                        Handle_Completed(uiInstance);
+                        HandleCompleted(uiInstance);
                     }
                     else
                     {
                         var uiInstance = UIModule.Resource.LoadGameObject(location, parent: UIModule.UIRoot);
-                        Handle_Completed(uiInstance);
+                        HandleCompleted(uiInstance);
                     }
                 }
                 else
                 {
                     GameObject panel = Object.Instantiate(Resources.Load<GameObject>(location), UIModule.UIRoot);
-                    Handle_Completed(panel);
+                    HandleCompleted(panel);
                 }
             }
             catch (Exception error)
@@ -524,7 +524,7 @@ namespace GameLogic
         /// 处理资源加载完成回调。
         /// </summary>
         /// <param name="panel">面板资源实例。</param>
-        private void Handle_Completed(GameObject panel)
+        internal void HandleCompleted(GameObject panel)
         {
             if (panel == null) throw new Exception($"UI asset not found: {AssetName}");
 

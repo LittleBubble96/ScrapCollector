@@ -538,6 +538,32 @@ namespace GameLogic
             }
         }
         
+        // 调用方持有预加载资源句柄。只缓存未打开的窗口，首次 Show 时仍走完整创建和刷新流程。
+        internal void WarmWindow<T>(GameObject prefab) where T : UIWindow, new()
+        {
+            string key = typeof(T).FullName;
+            if (!prefab || !UIRoot || IsContains(key) || _windowCache.ContainsKey(key)) return;
+            var window = CreateInstance<T>();
+            if (!window.CacheOnClose) return;
+            var staging = new GameObject("UIWarmup", typeof(RectTransform));
+            staging.SetActive(false);
+            GameObject panel = null;
+            try
+            {
+                panel = UnityEngine.Object.Instantiate(prefab, staging.transform, false);
+                panel.SetActive(false);
+                panel.transform.SetParent(UIRoot, false);
+                window.HandleCompleted(panel);
+                _windowCache.Add(key, window);
+            }
+            catch
+            {
+                if (panel) UnityEngine.Object.Destroy(panel);
+                throw;
+            }
+            finally { UnityEngine.Object.Destroy(staging); }
+        }
+
         private UIWindow CreateInstance<T>() where T : UIWindow , new()
         {
             Type type = typeof(T);

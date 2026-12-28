@@ -121,6 +121,9 @@ namespace GameLogic
         private RTLTextMeshPro _toastTmp;
         private float _resultTipTimer;
         private bool _isShowingTip;
+        private bool _preparing;
+        private int _loadingDots;
+        private static readonly string[] LoadingDots = { "·", "· ·", "· · ·" };
 
         private CorePlayLayoutWidget _layoutWidget;
         private Vector2Int _layoutScreen;
@@ -135,6 +138,7 @@ namespace GameLogic
 
         protected override void ScriptGenerator()
         {
+            using var sample = EntryPerf.Sample(EntryPerf.Stage.BindUI);
             base.ScriptGenerator();
             _header = FindChildComponent<RectTransform>("Panel/m_HeaderRoot");
             _footer = FindChildComponent<RectTransform>("Panel/m_FooterRoot");
@@ -160,7 +164,7 @@ namespace GameLogic
                 payCoins => ReviveAsync(payCoins).Forget(), () =>
                 {
                     if (_reviving) return;
-                    _revivePopup.Close(GameManager.Instance.ReturnToOrders);
+                    GameManager.Instance.ReturnToOrders();
                 });
             _toastRoot.SetAsLastSibling();
             _toastTmp = FindChildComponent<RTLTextMeshPro>("Panel/m_ToastRoot/UIToastEffect/bg/m_text");
@@ -217,21 +221,28 @@ namespace GameLogic
         
         protected override void OnRefresh()
         {
+            using var sample = EntryPerf.Sample(EntryPerf.Stage.OpenUI);
             base.OnRefresh();
             var corePlay = GameManager.Instance.CurrentGamePlay as CorePlayGamePlay;
             _scrapRound = corePlay?.Scrap;
             _propsRoot.SetActive(true);
             _revivePopup.Reset();
+            _preparing = true;
+            _loadingDots = -1;
+            _isShowingTip = false;
             _toastRoot.gameObject.SetActive(false);
 
-            EnterAds(AdIds.Tip, AdIds.Next);
-            _tipsPropWidget.Refresh();
-            _resetPropWidget.Refresh();
-            _nextPropWidget.Refresh();
-            energyBar.Tick(true);
-            RefreshEnergy();
-            RefreshLayout();
-            RefreshScrapHud();
+            using (EntryPerf.Sample(EntryPerf.Stage.Ads)) EnterAds(AdIds.Tip, AdIds.Next);
+            using (EntryPerf.Sample(EntryPerf.Stage.Props))
+            {
+                _tipsPropWidget.Refresh();
+                _resetPropWidget.Refresh();
+                _nextPropWidget.Refresh();
+                energyBar.Tick(true);
+                RefreshEnergy();
+            }
+            using (EntryPerf.Sample(EntryPerf.Stage.Layout)) RefreshLayout();
+            using (EntryPerf.Sample(EntryPerf.Stage.Hud)) RefreshScrapHud();
         }
 
         private void RefreshLayout()
@@ -271,6 +282,7 @@ namespace GameLogic
 
         protected override void OnUpdate()
         {
+            if (_preparing) UpdatePreparation();
             if (_layoutScreen.x != Screen.width || _layoutScreen.y != Screen.height ||
                 _panelSize != ((RectTransform)_header.parent).rect.size) RefreshLayout();
             energyBar.Tick();
@@ -281,6 +293,27 @@ namespace GameLogic
             }
         }
         
+        private void UpdatePreparation()
+        {
+            var manager = GameManager.Instance;
+            var view = manager.CurrentView?.ScrapView;
+            if (view == null || !view.Preparing || _isShowingTip)
+            {
+                if (_loadingDots >= 0 && !_isShowingTip) _toastRoot.gameObject.SetActive(false);
+                _preparing = false;
+                return;
+            }
+            double elapsed = Time.realtimeSinceStartupAsDouble - manager.EntryStartedAt;
+            if (elapsed < .5) return;
+            int dots = (int)((elapsed - .5) * 4) % LoadingDots.Length;
+            if (dots == _loadingDots) return;
+            // 首帧安全区或相机还未就绪时，按提示节奏重试，避免每帧强制刷新 Canvas。
+            if (view.NeedsLayout) RefreshLayout();
+            _loadingDots = dots;
+            _toastTmp.text = LoadingDots[dots];
+            _toastRoot.gameObject.SetActive(true);
+        }
+
         private void ShowResultTip(string message)
         {
             if (_toastRoot == null) return;

@@ -5019,7 +5019,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 1, y: 0.5}
   m_AnchorMax: {x: 1, y: 0.5}
-  m_AnchoredPosition: {x: -310, y: 69}
+  m_AnchoredPosition: {x: -238, y: 64}
   m_SizeDelta: {x: 226, y: 188}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &8100113000000000079
@@ -11161,6 +11161,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _fitSides: 15
+  _screenSpaceOffsets: 0
   _topPadding: 0
   _rightPadding: 0
   _bottomPadding: 200

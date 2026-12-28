@@ -66,7 +66,7 @@ namespace GameLogic.Data
                 _due = 0f;
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
                 double ms = (Time.realtimeSinceStartupAsDouble - start) * 1000;
-                if (ms >= 4) Debug.Log($"[ScrapPerf] saveMs={ms:F2}");
+                if (ms >= 4) TEngine.Log.Info($"[ScrapPerf] saveMs={ms:F2}");
 #endif
             }
             catch (System.Exception e)

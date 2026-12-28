@@ -25,20 +25,25 @@ namespace GameLogic.GamePlay.CorePlay
 
             bool resume = entry == "resume";
             if (resume && !(archive.board?.elements?.Length > 0)) return false;
-            var round = resume ? new ScrapRound(archive.board)
-                : new ScrapRound(spec, tables, UnityEngine.Random.Range(0, int.MaxValue));
+            ScrapRound round;
+            using (EntryPerf.Sample(EntryPerf.Stage.GenerateRound))
+                round = resume ? new ScrapRound(archive.board)
+                    : new ScrapRound(spec, tables, UnityEngine.Random.Range(0, int.MaxValue));
             if (!resume)
             {
-                round.RollContainers(spec, tables);
+                using (EntryPerf.Sample(EntryPerf.Stage.RollBoxes))
+                    round.RollContainers(spec, tables);
                 // 贴图异步加载前先锁定本单掉落。
-                archive.board = round.Snapshot(null);
+                using (EntryPerf.Sample(EntryPerf.Stage.Snapshot))
+                    archive.board = round.Snapshot(null);
             }
 
             _currentLevelId = archive.activeOrder;
             Scrap = round;
             _isGameRunning = round.State == ScrapRoundState.Playing;
-            BiMgr.LevelStarted(_currentLevelId, spec.Title, "", entry, resume,
-                CompletedGroupCount, GetRequiredAnswerCount());
+            using (EntryPerf.Sample(EntryPerf.Stage.BIReport))
+                BiMgr.LevelStarted(_currentLevelId, spec.Title, "", entry, resume,
+                    CompletedGroupCount, GetRequiredAnswerCount());
             OnScrapRoundStarted?.Invoke(round);
             return true;
         }

@@ -27,14 +27,7 @@ namespace GameLogic.GamePlay.CorePlay.View
                 _axis = new Vector2(Mathf.Cos(angle * Mathf.Deg2Rad), Mathf.Sin(angle * Mathf.Deg2Rad));
             }
 
-            public Vector2 Offset(Vector2 p) => new Vector2(
-                _axis.x * p.x - _axis.y * p.y, _axis.y * p.x + _axis.x * p.y) * Scale;
-
-            public bool Covers(Vector2 point)
-            {
-                Vector2 d = (point - Position) / Scale;
-                return Shape.SupportsPoint(new Vector2(Vector2.Dot(d, _axis), d.y * _axis.x - d.x * _axis.y));
-            }
+            public Vector2 Axis => _axis;
         }
 
         private readonly Body[] _items;
@@ -69,12 +62,9 @@ namespace GameLogic.GamePlay.CorePlay.View
             if (item.Depth == _layers.Length - 1) return 1f;
             int count = item.Shape.Samples.Length;
             if (count == 0) return 0f;
+            // 无相邻支撑物时直接返回，不必先变换全部采样点。
+            bool prepared = false;
             Vector2 center = Vector2.zero;
-            for (int k = 0; k < count; k++)
-            {
-                _samples[k] = item.Position + item.Offset(item.Shape.Samples[k]);
-                center += _samples[k];
-            }
             ulong mask = 0;
             int hits = 0;
             Vector2 contact = Vector2.zero;
@@ -84,19 +74,36 @@ namespace GameLogic.GamePlay.CorePlay.View
                 if (!other.Active || other.Depth != item.Depth + 1) continue;
                 float reach = (item.Side + other.Side) * .71f;
                 if ((item.Position - other.Position).sqrMagnitude > reach * reach) continue;
+                if (!prepared)
+                {
+                    var axis = item.Axis * item.Scale;
+                    for (int k = 0; k < count; k++)
+                    {
+                        var p = item.Shape.Samples[k];
+                        var sample = new Vector2(item.Position.x + (axis.x * p.x - axis.y * p.y),
+                            item.Position.y + (axis.y * p.x + axis.x * p.y));
+                        _samples[k] = sample;
+                        center.x += sample.x;
+                        center.y += sample.y;
+                    }
+                    prepared = true;
+                }
                 bool touching = false;
+                var projection = other.Shape.ProjectSupport(other.Position, other.Axis, other.Scale);
                 for (int k = 0; k < count; k++)
                 {
                     ulong bit = 1UL << k;
                     if ((mask & bit) != 0 && (!cache || touching)) continue;
-                    if (!other.Covers(_samples[k])) continue;
+                    if (!projection.Contains(_samples[k])) continue;
                     touching = true;
                     if ((mask & bit) != 0) continue;
                     mask |= bit;
-                    contact += _samples[k];
+                    contact.x += _samples[k].x;
+                    contact.y += _samples[k].y;
                     hits++;
                 }
                 if (cache && touching) item.Supports.Add(j);
+                if (!cache && hits == count) return 1f;
             }
             if (hits == 0) return 0f;
             float eccentricity = (contact / hits - center / count).magnitude / item.Side;
@@ -153,9 +160,11 @@ namespace GameLogic.GamePlay.CorePlay.View
                 void Try(Vector2 p)
                 {
                     item.Position = Clamp(item, p);
+                    // 支撑率有上限，距离惩罚已无法胜过最佳候选时跳过精测。
+                    float distance = (item.Position - origin).magnitude / item.Side;
+                    if (_settings.StableSupport - distance * .22f <= bestScore) return;
                     float support = Measure(index);
                     if (support < _settings.MinSupport) return;
-                    float distance = (item.Position - origin).magnitude / item.Side;
                     float score = Mathf.Min(support, _settings.StableSupport) - Crowding(index) * .6f - distance * .22f;
                     if (score <= bestScore) return;
                     best = item.Position;

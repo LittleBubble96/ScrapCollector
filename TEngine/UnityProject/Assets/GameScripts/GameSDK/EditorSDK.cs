@@ -84,6 +84,7 @@ namespace GameSDK
             Log.Info($"[BI] {eventId} | {string.Join(", ", fields)}");
         }
 
-        public void ReportLevel(LevelReport report) => Log.Info("[LevelReport] " + report.ToJson());
+        public void ReportLevel(LevelReport report) =>
+            Log.Info($"[LevelReport] level={report.LevelId} result={report.Result} progress={report.Progress}");
     }
 }
