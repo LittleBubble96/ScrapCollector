@@ -19,6 +19,9 @@ namespace GameLogic.GamePlay.CorePlay.View
         [SerializeField]
         private Transform slotRoot;
 
+        [SerializeField] private TextAsset scrapMasks;
+        internal TextAsset ScrapMasks => scrapMasks;
+
         [SerializeField]
         private Sprite[] scrapShadows = System.Array.Empty<Sprite>();
 

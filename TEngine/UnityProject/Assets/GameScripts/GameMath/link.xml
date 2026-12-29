@@ -1,0 +1,3 @@
+<linker>
+  <assembly fullname="GameMath" preserve="all" />
+</linker>

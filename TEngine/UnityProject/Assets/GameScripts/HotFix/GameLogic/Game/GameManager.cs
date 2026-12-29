@@ -21,6 +21,10 @@ namespace GameLogic
         private CorePlayView _corePlayView;
         // 预加载句柄持有到模块释放。主页首帧之后才预建局内窗口。
         private readonly Dictionary<string, AssetHandle> _uiPreloadHandles = new Dictionary<string, AssetHandle>();
+        // One handle per element for the lifetime of the gameplay views.
+        private readonly Dictionary<int, AssetHandle> _scrapSprites = new Dictionary<int, AssetHandle>();
+        internal double BoardPreloadStartedAt { get; private set; }
+        internal double EntryViewWait { get; private set; }
         private bool _released;
         private const int FinishDelayMilliseconds = 700;
         private CancellationTokenSource _finishDelayCancellation;
@@ -50,8 +54,34 @@ namespace GameLogic
             InitModules();
             _cacheManager?.Load();
 
+            BoardPreloadStartedAt = Time.realtimeSinceStartupAsDouble;
             PreloadGameplayUI();
+            var saved = Collection.board?.elements;
+            if (saved != null)
+            {
+                foreach (int id in saved)
+                {
+                    if (_scrapSprites.ContainsKey(id)) continue;
+                    try { RequestScrapSprite(id); }
+                    catch (Exception e) { Log.Warning($"[Scrap] Sprite preload {id}: {e.Message}"); }
+                }
+            }
             return UniTask.CompletedTask;
+        }
+
+        internal AssetHandle RequestScrapSprite(int id)
+        {
+            if (_released) throw new ObjectDisposedException(nameof(GameManager));
+            if (_scrapSprites.TryGetValue(id, out var existing))
+            {
+                if (existing.IsValid && existing.Status != EOperationStatus.Failed) return existing;
+                _scrapSprites.Remove(id);
+                existing.Dispose();
+            }
+            string name = ConfigSystem.Instance.Tables.TbScrapElement.Get(id).ResourceName;
+            var handle = GameModule.Resource.LoadAssetAsyncHandle<Sprite>(name);
+            _scrapSprites.Add(id, handle);
+            return handle;
         }
 
         private void PreloadUIAsset(string location)
@@ -178,12 +208,11 @@ namespace GameLogic
             {
                 using (EntryPerf.Sample(EntryPerf.Stage.Preload))
                     PreloadGameplayUI();
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
                 double viewStart = Time.realtimeSinceStartupAsDouble;
-#endif
                 await EnsureViewAsync();
+                EntryViewWait = Time.realtimeSinceStartupAsDouble - viewStart;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-                EntryPerf.ViewWait = Time.realtimeSinceStartupAsDouble - viewStart;
+                EntryPerf.ViewWait = EntryViewWait;
 #endif
                 if (_released) return;
                 using (EntryPerf.Sample(EntryPerf.Stage.InitView))
@@ -251,7 +280,8 @@ namespace GameLogic
             if (!loaded) return false;
             if (entry == "order")
                 using (EntryPerf.Sample(EntryPerf.Stage.ReplaceOrder)) Collection.ReplaceAccepted(ConfigSystem.Instance.Tables, levelId);
-            if (!_corePlayGamePlay.IsGameOver())
+            // A complete resume changes neither energy nor orders. Keep pending gameplay saves queued.
+            if (!_corePlayGamePlay.IsGameOver() && (entry != "resume" || Collection.board?.poses == null))
                 using (EntryPerf.Sample(EntryPerf.Stage.SaveGame)) SaveGameProgress();
             return true;
         }
@@ -400,6 +430,7 @@ namespace GameLogic
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             EntryPerf.Begin("retry", EntryStartedAt);
 #endif
+            EntryViewWait = 0;
             var previous = Collection.board;
             Collection.board = null;
             if (TryLoadPlayableLevel(_corePlayGamePlay.CurrentLevelId, "retry"))
@@ -486,6 +517,8 @@ namespace GameLogic
             if (_corePlayView != null) Object.Destroy(_corePlayView.gameObject);
             foreach (var handle in _uiPreloadHandles.Values) handle.Dispose();
             _uiPreloadHandles.Clear();
+            foreach (var handle in _scrapSprites.Values) handle.Dispose();
+            _scrapSprites.Clear();
             _finishDelayCancellation?.Cancel();
             GameEvent.RemoveEventListener<int>(EventDefine.Event_LevelCompleted, OnLevelCompleted);
             base.OnRelease();

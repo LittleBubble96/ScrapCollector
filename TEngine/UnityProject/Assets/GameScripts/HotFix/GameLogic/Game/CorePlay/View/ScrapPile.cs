@@ -1,3 +1,4 @@
+using Body = GameMath.SupportBody;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -6,109 +7,25 @@ namespace GameLogic.GamePlay.CorePlay.View
     // 只计算 Content 局部坐标，不操作节点。数组顺序与点击、绘制顺序一致。
     internal sealed class ScrapPile
     {
-        internal sealed class Body
-        {
-            public ScrapSpriteShape Shape;
-            public bool Large, Active;
-            public int Depth;
-            public Vector2 Position;
-            public float Scale, Angle;
-            public float Side => Shape.Side * Scale;
-            public readonly List<int> Supports = new List<int>();
-            public float Coverage;
-            public Vector2 PreviousPosition;
-            public int Wave;
-            public bool Dropped;
-            private Vector2 _axis;
-
-            public void Rotate(float angle)
-            {
-                Angle = angle;
-                _axis = new Vector2(Mathf.Cos(angle * Mathf.Deg2Rad), Mathf.Sin(angle * Mathf.Deg2Rad));
-            }
-
-            public Vector2 Axis => _axis;
-        }
-
         private readonly Body[] _items;
         private readonly (Rect area, float scale)[] _layers;
         private readonly int _ordinary;
         private readonly GameViewRoot _settings;
-        private readonly Vector2[] _samples = new Vector2[64];
+        private readonly GameMath.ScrapSupport _support;
         private readonly HashSet<int> _changed = new HashSet<int>();
         public Body this[int index] => _items[index];
 
         public ScrapPile(Body[] items, int ordinary, (Rect area, float scale)[] layers, GameViewRoot settings)
         {
             _items = items;
+            _support = new GameMath.ScrapSupport(items, layers.Length);
             _layers = layers;
             _ordinary = ordinary;
             _settings = settings;
         }
 
-        // 对支撑轮廓取并集，重叠的采样点只计一次。偏在一侧的支撑适当降权。
-        internal float Measure(int index, bool cache = false)
-        {
-            var item = _items[index];
-            if (cache) item.Supports.Clear();
-            float coverage = SampleCoverage(index, cache);
-            if (cache) item.Coverage = coverage;
-            return coverage;
-        }
-
-        private float SampleCoverage(int index, bool cache)
-        {
-            var item = _items[index];
-            if (item.Depth == _layers.Length - 1) return 1f;
-            int count = item.Shape.Samples.Length;
-            if (count == 0) return 0f;
-            // 无相邻支撑物时直接返回，不必先变换全部采样点。
-            bool prepared = false;
-            Vector2 center = Vector2.zero;
-            ulong mask = 0;
-            int hits = 0;
-            Vector2 contact = Vector2.zero;
-            for (int j = index + 1; j < _items.Length; j++)
-            {
-                var other = _items[j];
-                if (!other.Active || other.Depth != item.Depth + 1) continue;
-                float reach = (item.Side + other.Side) * .71f;
-                if ((item.Position - other.Position).sqrMagnitude > reach * reach) continue;
-                if (!prepared)
-                {
-                    var axis = item.Axis * item.Scale;
-                    for (int k = 0; k < count; k++)
-                    {
-                        var p = item.Shape.Samples[k];
-                        var sample = new Vector2(item.Position.x + (axis.x * p.x - axis.y * p.y),
-                            item.Position.y + (axis.y * p.x + axis.x * p.y));
-                        _samples[k] = sample;
-                        center.x += sample.x;
-                        center.y += sample.y;
-                    }
-                    prepared = true;
-                }
-                bool touching = false;
-                var projection = other.Shape.ProjectSupport(other.Position, other.Axis, other.Scale);
-                for (int k = 0; k < count; k++)
-                {
-                    ulong bit = 1UL << k;
-                    if ((mask & bit) != 0 && (!cache || touching)) continue;
-                    if (!projection.Contains(_samples[k])) continue;
-                    touching = true;
-                    if ((mask & bit) != 0) continue;
-                    mask |= bit;
-                    contact.x += _samples[k].x;
-                    contact.y += _samples[k].y;
-                    hits++;
-                }
-                if (cache && touching) item.Supports.Add(j);
-                if (!cache && hits == count) return 1f;
-            }
-            if (hits == 0) return 0f;
-            float eccentricity = (contact / hits - center / count).magnitude / item.Side;
-            return hits / (float)count * (1f - Mathf.Min(.45f, eccentricity));
-        }
+        internal float Measure(int index, bool cache = false) => _support.Measure(index, cache);
+        internal void MeasureAll() => _support.MeasureAll(_ordinary);
 
         private float Crowding(int index)
         {
@@ -231,7 +148,7 @@ namespace GameLogic.GamePlay.CorePlay.View
 
                 item.Wave = wave;
                 item.Dropped = support < _settings.DropSupport;
-                string name = item.Shape.Sprite.name;
+                string name = item.Name;
                 bool rolling = name.StartsWith("can-") || name.StartsWith("glass-") || name == "pet";
                 float weight = item.Large ? .5f : rolling ? 1f : .75f;
                 var start = item.Position;

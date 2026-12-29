@@ -121,9 +121,11 @@ namespace GameLogic
         private RTLTextMeshPro _toastTmp;
         private float _resultTipTimer;
         private bool _isShowingTip;
-        private bool _preparing;
-        private int _loadingDots;
-        private static readonly string[] LoadingDots = { "·", "· ·", "· · ·" };
+        private BoardLoadStatus _loading;
+        private RectTransform _loadPanel;
+        private RTLTextMeshPro _loadText;
+        private double _nextLabelUpdate;
+        private double _nextLayoutRetry;
 
         private CorePlayLayoutWidget _layoutWidget;
         private Vector2Int _layoutScreen;
@@ -168,6 +170,7 @@ namespace GameLogic
                 });
             _toastRoot.SetAsLastSibling();
             _toastTmp = FindChildComponent<RTLTextMeshPro>("Panel/m_ToastRoot/UIToastEffect/bg/m_text");
+            if (BoardLoadStatus.Enabled) CreateLoadPanel();
             _layoutWidget = CreateWidget<CorePlayLayoutWidget>("Panel/Layout");
             _tipsPropWidget = CreateWidget<CorePlayPropWidget>(Footer + "m_PropsRoot/m_RemoveRoot");
             _tipsPropWidget.OnInit(PropType.Tip);
@@ -227,8 +230,7 @@ namespace GameLogic
             _scrapRound = corePlay?.Scrap;
             _propsRoot.SetActive(true);
             _revivePopup.Reset();
-            _preparing = true;
-            _loadingDots = -1;
+            HidePreparation();
             _isShowingTip = false;
             _toastRoot.gameObject.SetActive(false);
 
@@ -243,6 +245,14 @@ namespace GameLogic
             }
             using (EntryPerf.Sample(EntryPerf.Stage.Layout)) RefreshLayout();
             using (EntryPerf.Sample(EntryPerf.Stage.Hud)) RefreshScrapHud();
+            var status = GameManager.Instance.CurrentView?.ScrapView?.LoadStatus;
+            if (status != null && status.Active && _scrapRound?.State == ScrapRoundState.Playing)
+            {
+                _loading = status;
+                _loading.Changed = DrawPreparation;
+                _nextLayoutRetry = Time.realtimeSinceStartupAsDouble + .5;
+                DrawPreparation();
+            }
         }
 
         private void RefreshLayout()
@@ -254,6 +264,7 @@ namespace GameLogic
             _header.localScale = _footer.localScale = Vector3.one * scale;
             _revivePopup.Resize(_panelSize);
             _toastRoot.localScale = Vector3.one * scale;
+            if (_loadPanel) _loadPanel.localScale = Vector3.one * scale;
         }
 
         internal override void RefreshEnergy()
@@ -282,7 +293,7 @@ namespace GameLogic
 
         protected override void OnUpdate()
         {
-            if (_preparing) UpdatePreparation();
+            if (_loading != null) UpdatePreparation();
             if (_layoutScreen.x != Screen.width || _layoutScreen.y != Screen.height ||
                 _panelSize != ((RectTransform)_header.parent).rect.size) RefreshLayout();
             energyBar.Tick();
@@ -293,25 +304,58 @@ namespace GameLogic
             }
         }
         
+        private void CreateLoadPanel()
+        {
+            // 只复用 Toast 的九宫格和文字，不复制父节点的循环淡出动画。
+            _loadPanel = (RectTransform)UnityEngine.Object.Instantiate(_toastTmp.transform.parent, _toastRoot.parent, false);
+            _loadPanel.name = "BoardLoading";
+            _loadPanel.gameObject.SetActive(false);
+            _loadPanel.SetSiblingIndex(_toastRoot.GetSiblingIndex());
+            _loadPanel.anchorMin = _loadPanel.anchorMax = new Vector2(.035f, .53f);
+            _loadPanel.pivot = new Vector2(0f, .5f);
+            _loadPanel.anchoredPosition = Vector2.zero;
+            var image = _loadPanel.GetComponent<UnityEngine.UI.Image>();
+            image.color = new Color(.12f, .085f, .055f, .92f);
+            image.raycastTarget = false;
+            _loadText = _loadPanel.GetComponentInChildren<RTLTextMeshPro>(true);
+            _loadText.raycastTarget = false;
+            _loadText.alignment = TextAlignmentOptions.Left;
+            _loadText.enableAutoSizing = true;
+            _loadText.fontSizeMin = 22;
+            _loadText.rectTransform.offsetMin = new Vector2(25, 14);
+            _loadText.rectTransform.offsetMax = new Vector2(-25, -14);
+        }
+
+        private void DrawPreparation()
+        {
+            double now = Time.realtimeSinceStartupAsDouble;
+            _loadPanel.sizeDelta = new Vector2(630, 42 + _loading.LineCount * 48);
+            _loadText.fontSizeMax = 35;
+            _loadText.text = _loading.Describe(now);
+            if (!_loadPanel.gameObject.activeSelf) _loadPanel.gameObject.SetActive(true);
+            _nextLabelUpdate = now + .1;
+        }
+
         private void UpdatePreparation()
         {
-            var manager = GameManager.Instance;
-            var view = manager.CurrentView?.ScrapView;
-            if (view == null || !view.Preparing || _isShowingTip)
+            if (!_loading.Active)
             {
-                if (_loadingDots >= 0 && !_isShowingTip) _toastRoot.gameObject.SetActive(false);
-                _preparing = false;
+                HidePreparation();
                 return;
             }
-            double elapsed = Time.realtimeSinceStartupAsDouble - manager.EntryStartedAt;
-            if (elapsed < .5) return;
-            int dots = (int)((elapsed - .5) * 4) % LoadingDots.Length;
-            if (dots == _loadingDots) return;
-            // 首帧安全区或相机还未就绪时，按提示节奏重试，避免每帧强制刷新 Canvas。
-            if (view.NeedsLayout) RefreshLayout();
-            _loadingDots = dots;
-            _toastTmp.text = LoadingDots[dots];
-            _toastRoot.gameObject.SetActive(true);
+            if (_loading.Current == BoardLoadStatus.Step.Ready) return;
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (now >= _nextLabelUpdate) DrawPreparation();
+            if (now < _nextLayoutRetry) return;
+            _nextLayoutRetry = now + .25;
+            if (GameManager.Instance.CurrentView?.ScrapView?.NeedsLayout == true) RefreshLayout();
+        }
+
+        private void HidePreparation()
+        {
+            if (_loading != null) _loading.Changed = null;
+            _loading = null;
+            if (_loadPanel) _loadPanel.gameObject.SetActive(false);
         }
 
         private void ShowResultTip(string message)
@@ -332,6 +376,7 @@ namespace GameLogic
 
         protected override void OnClose()
         {
+            HidePreparation();
             if (gameObject)
             {
                 _revivePopup.Reset();

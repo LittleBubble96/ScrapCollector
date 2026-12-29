@@ -11,7 +11,7 @@ using UnityEditor.Build.Reporting;
 public sealed class ScrapMaskBuilder : AssetPostprocessor, IPreprocessBuildWithReport
 {
     const string Root = "Assets/AssetRaw/UIRaw/Atlas/";
-    const string Output = "Assets/AssetRaw/Configs/ScrapMasks.bytes";
+    const string Output = "Assets/AssetRaw/Actor/GameView/ScrapMasks.bytes";
     static readonly string[] Groups = { "GameElement", "CommonIcon" };
     public int callbackOrder => 0;
 

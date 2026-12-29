@@ -400,6 +400,7 @@ MonoBehaviour:
   characterRoot: {fileID: 0}
   characterIkRoot: {fileID: 8471310927485907356}
   slotRoot: {fileID: 2398305692253555528}
+  scrapMasks: {fileID: 4900000, guid: acee079b373485e4e912f650d1d92d45, type: 3}
   scrapShadows:
   - {fileID: 21300000, guid: 8b715e69a8bf4b5dbe66d82554ba98a3, type: 3}
   - {fileID: 21300000, guid: 7fbfce1d7de0466e976deff199195b97, type: 3}

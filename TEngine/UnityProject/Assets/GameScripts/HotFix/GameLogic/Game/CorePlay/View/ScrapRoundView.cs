@@ -1,10 +1,12 @@
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using DG.Tweening;
+using GameMath;
 using TEngine;
 using UnityEngine;
 using YooAsset;
 using Ease = DG.Tweening.Ease;
+using LoadStep = GameLogic.BoardLoadStatus.Step;
 
 namespace GameLogic.GamePlay.CorePlay.View
 {
@@ -58,7 +60,6 @@ namespace GameLogic.GamePlay.CorePlay.View
             }
         }
 
-        private readonly Dictionary<int, AssetHandle> _assetHandles = new Dictionary<int, AssetHandle>();
         private readonly Dictionary<int, ScrapSpriteShape> _shapes = new Dictionary<int, ScrapSpriteShape>();
         private readonly List<PieceView> _pieces = new List<PieceView>();
         private readonly HashSet<int> _movedPieces = new HashSet<int>();
@@ -99,7 +100,7 @@ namespace GameLogic.GamePlay.CorePlay.View
             GameEvent.AddEventListener<ContentViewLayoutData>(EventDefine.Event_CharacterLayoutUpdate, OnBinLayout);
         }
 
-        internal bool Preparing => _round != null && _waitingForIntro;
+        internal readonly BoardLoadStatus LoadStatus = new BoardLoadStatus();
         internal bool NeedsLayout => !_hasSlotLayout || !_hasBinLayout;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private bool _reportInput;
@@ -110,6 +111,10 @@ namespace GameLogic.GamePlay.CorePlay.View
             using (EntryPerf.Sample(EntryPerf.Stage.StartRound))
             {
                 Clear(keepLayout: true);
+                var manager = GameManager.Instance;
+                LoadStatus.Begin(manager.EntryStartedAt);
+                LoadStatus.PreloadAge = manager.EntryStartedAt - manager.BoardPreloadStartedAt;
+                LoadStatus.ViewWait = manager.EntryViewWait;
                 _game = game;
                 _round = round;
                 GameFeedback.ResetCombo();
@@ -137,8 +142,12 @@ namespace GameLogic.GamePlay.CorePlay.View
         }
 
         // 创建和堆叠共用同一帧的预算。只在物件之间让帧，不打断单个物件的处理。
-        private static double SliceEnd() => Time.realtimeSinceStartupAsDouble +
-            (Time.unscaledDeltaTime > .025f ? .005 : .008);
+        private static double SliceEnd(bool pooled = false)
+        {
+            bool slowFrame = Time.unscaledDeltaTime > .025f;
+            double budget = pooled ? (slowFrame ? .010 : .014) : (slowFrame ? .006 : .010);
+            return Time.realtimeSinceStartupAsDouble + budget;
+        }
 
         private async UniTask CreateBoardAsync(ScrapRound round)
         {
@@ -146,25 +155,62 @@ namespace GameLogic.GamePlay.CorePlay.View
             double start = Time.realtimeSinceStartupAsDouble;
             EntryPerf.BeforeBoard = start - GameManager.Instance.EntryStartedAt;
 #endif
-            await LoadMasksAsync();
-            if (!this || _round != round) return;
+            LoadStatus.Enter(LoadStep.Masks);
+            LoadStatus.MaskReady = _masks != null;
+            EnsureMasks();
+            LoadStatus.Enter(LoadStep.Sprites);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             double masks = Time.realtimeSinceStartupAsDouble;
             EntryPerf.Masks = masks - start;
 #endif
             var loading = new List<UniTask>();
+            var pending = new Dictionary<int, AssetHandle>();
             var ids = new HashSet<int>();
+            int ready = 0;
             foreach (var piece in round.Pieces)
             {
-                if (ids.Add(piece.ElementId)) loading.Add(LoadShapeAsync(piece.ElementId));
+                if (!ids.Add(piece.ElementId)) continue;
+                if (_shapes.ContainsKey(piece.ElementId))
+                {
+                    ready++;
+                    continue;
+                }
+                var handle = GameManager.Instance.RequestScrapSprite(piece.ElementId);
+                pending.Add(piece.ElementId, handle);
+                if (handle.Status == EOperationStatus.Succeed) ready++;
+                else loading.Add(handle.ToUniTask());
             }
-            await UniTask.WhenAll(loading);
-            if (_round != round) return;
+            LoadStatus.SpritesReady = ready;
+            LoadStatus.SpriteCount = ids.Count;
+            if (loading.Count > 0)
+            {
+                // A quick resume can interrupt home prewarming. Use the remaining I/O time
+                // without making the board wait for the pool to reach its target.
+                _waitingForSprites = round;
+                try
+                {
+                    WarmPoolAsync(round.OrdinaryCount, round).Forget();
+                    await UniTask.WhenAll(loading);
+                }
+                finally
+                {
+                    if (_waitingForSprites == round) _waitingForSprites = null;
+                }
+            }
+            if (!this || _round != round) return;
+            LoadStatus.Enter(LoadStep.Build);
+            foreach (var pair in pending) BuildShape(pair.Key, pair.Value);
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             EntryPerf.Sprites = Time.realtimeSinceStartupAsDouble - masks;
 #endif
-            double until = SliceEnd();
+            LoadStatus.Enter(LoadStep.Items, round.OrdinaryCount);
+            var poses = round.SavedLayout?.poses;
+            bool resume = poses != null;
+            bool pooled = _pool.Count >= round.OrdinaryCount;
+            // A restored layout needs no placement search. Only skip yields with a full pool.
+            bool direct = resume && pooled;
+            double until = SliceEnd(pooled);
             // 用表层密度确定统一的物品基准大小。深层缩小活动范围，物品只略微缩小。
             int bottom = 0;
             for (int i = 0; i < round.OrdinaryCount; i++)
@@ -180,7 +226,7 @@ namespace GameLogic.GamePlay.CorePlay.View
             int rows = Mathf.CeilToInt(capacity / (float)columns);
             Vector2 step = new Vector2(area.x / columns, area.y / rows);
             float size = Mathf.Min(step.x, step.y) * 1.04f;
-            var cells = new int[columns * rows];
+            var cells = resume ? null : new int[columns * rows];
             int usedCells = 0;
 
             int next = 0;
@@ -192,6 +238,13 @@ namespace GameLogic.GamePlay.CorePlay.View
                     {
                         int i = next++;
                         var piece = round.Pieces[i];
+                        int percent = ConfigSystem.Instance.Tables.TbScrapElement.Get(piece.ElementId).SizePercent;
+                        if (resume)
+                        {
+                            CreatePiece(piece.ElementId, default, 0, layouts[piece.CurrentLayer].area,
+                                10 + 2 * (round.Pieces.Count - i), percent > 100, poses);
+                            continue;
+                        }
                         var layout = layouts[piece.Layer];
                         var layerArea = layout.area.size;
                         if (i == 0 || piece.Layer != round.Pieces[i - 1].Layer)
@@ -210,32 +263,57 @@ namespace GameLogic.GamePlay.CorePlay.View
                         var point = new Vector2(layout.area.xMin + (cell % columns + .5f) * step.x,
                             layout.area.yMax - (cell / columns + .5f) * step.y);
                         point += Random.insideUnitCircle * Mathf.Min(step.x, step.y) * 0.32f;
-                        int percent = ConfigSystem.Instance.Tables.TbScrapElement.Get(piece.ElementId).SizePercent;
                         float ratio = percent * .01f * Random.Range(.95f, 1.05f);
                         if (percent > 100) ratio = Mathf.Clamp(ratio, 1.5f, 2.8f);
                         float side = Mathf.Min(size * ratio * layout.scale, area.x * .5f);
                         CreatePiece(piece.ElementId, point, side, layout.area, 10 + 2 * (round.Pieces.Count - i), percent > 100);
-                    } while (next < round.OrdinaryCount && Time.realtimeSinceStartupAsDouble < until);
+                    } while (next < round.OrdinaryCount && (direct || Time.realtimeSinceStartupAsDouble < until));
                 }
+                LoadStatus.Done = next;
                 if (next == round.OrdinaryCount) break;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
                 EntryPerf.CreateYields++;
 #endif
+                double waitStart = Time.realtimeSinceStartupAsDouble;
                 await UniTask.NextFrame();
                 if (!this || _round != round) return;
-                until = SliceEnd();
+                LoadStatus.RecordWait(waitStart);
+                until = SliceEnd(pooled);
             }
 
+            LoadStatus.Enter(LoadStep.Boxes);
             using (EntryPerf.Sample(EntryPerf.Stage.PlaceBoxes))
-                PlaceBoxes(size * layouts[bottom].scale, layouts[bottom].area);
-            bool resume = round.SavedLayout?.poses != null;
+            {
+                if (resume)
+                {
+                    for (int i = round.OrdinaryCount; i < round.Pieces.Count; i++)
+                        CreatePiece(round.Pieces[i].ElementId, default, 0, layouts[bottom].area,
+                            10 + 2 * (round.Pieces.Count - i), poses: poses);
+                }
+                else PlaceBoxes(size * layouts[bottom].scale, layouts[bottom].area);
+            }
             if (resume)
-                using (EntryPerf.Sample(EntryPerf.Stage.RestoreLayout)) RestoreLayout(round.SavedLayout.poses);
+            {
+                LoadStatus.Enter(LoadStep.Restore);
+                using (EntryPerf.Sample(EntryPerf.Stage.RestoreLayout)) RestoreSlots();
+            }
+            LoadStatus.Enter(LoadStep.Support, round.OrdinaryCount);
             await PreparePileAsync(round, !resume, until);
             if (!this || _round != round) return;
-            using (EntryPerf.Sample(EntryPerf.Stage.Occlusion)) CacheOcclusion();
+            LoadStatus.Enter(LoadStep.Overlap);
+            using (EntryPerf.Sample(EntryPerf.Stage.Occlusion)) CacheOcclusion(LoadStatus);
             _boardReady = true;
-            using (EntryPerf.Sample(EntryPerf.Stage.SaveBoard)) SaveBoard();
+            if (resume)
+            {
+                // No model changes during restoration. Reuse the snapshot on the next real edit.
+                _snapshot = round.SavedLayout;
+            }
+            else
+            {
+                LoadStatus.Enter(LoadStep.Save);
+                using (EntryPerf.Sample(EntryPerf.Stage.SaveBoard)) SaveBoard();
+            }
+            LoadStatus.Enter(LoadStep.Layout);
             UpdateVisibility();
         }
 
@@ -266,21 +344,8 @@ namespace GameLogic.GamePlay.CorePlay.View
             else cache.Save();
         }
 
-        private void RestoreLayout(float[] poses)
+        private void RestoreSlots()
         {
-            for (int i = 0; i < _pieces.Count; i++)
-            {
-                var view = _pieces[i];
-                var tr = view.Transform;
-                if (!view.IsBox) view.Area = _layouts[_round.Pieces[i].CurrentLayer].area;
-                tr.localPosition = new Vector3(poses[4*i], poses[4*i+1], 0);
-                tr.localRotation = Quaternion.Euler(0, 0, poses[4*i+2]);
-                tr.localScale = Vector3.one * poses[4*i+3];
-                if (view.Shadow != null) view.SyncShadow();
-                if (!_round.Pieces[i].Collected) continue;
-                if (view.Shadow != null) view.Shadow.enabled = false;
-                view.Renderer.enabled = false;
-            }
             foreach (var index in _round.Slots)
             {
                 var view = _pieces[index];
@@ -297,62 +362,29 @@ namespace GameLogic.GamePlay.CorePlay.View
         }
 
         private Dictionary<string, ScrapMask> _masks;
-        private AssetHandle _maskHandle;
 
-        private async UniTask LoadMasksAsync()
+        private void EnsureMasks()
         {
             if (_masks != null) return;
-            // 预热与开局可能重叠，只有发起请求的协程等待并释放资源句柄。
-            while (_maskHandle != null) await UniTask.Yield();
-            if (!this || _masks != null) return;
-            var handle = _maskHandle = GameModule.Resource.LoadAssetAsyncHandle<TextAsset>("ScrapMasks");
-            try
-            {
-                await handle.ToUniTask();
-                if (!this || _masks != null) return;
-                if (!(handle.AssetObject is TextAsset asset))
-                    throw new System.InvalidOperationException($"物件遮罩加载失败 {handle.LastError}");
-                _masks = ScrapMask.Read(asset.bytes);
-            }
-            finally
-            {
-                if (_maskHandle == handle)
-                {
-                    _maskHandle = null;
-                    handle.Dispose();
-                }
-            }
+            var asset = _root.ScrapMasks;
+            if (!asset) throw new System.InvalidOperationException("GameViewRoot is missing ScrapMasks");
+            _masks = ScrapMask.Read(asset.bytes);
         }
 
-        private async UniTask LoadShapeAsync(int id)
+        private void BuildShape(int id, AssetHandle handle)
         {
             if (_shapes.ContainsKey(id)) return;
-            if (!_assetHandles.TryGetValue(id, out var handle))
-            {
-                string asset = ConfigSystem.Instance.Tables.TbScrapElement.Get(id).ResourceName;
-                handle = GameModule.Resource.LoadAssetAsyncHandle<Sprite>(asset);
-                _assetHandles.Add(id, handle);
-            }
-            try
-            {
-                await handle.ToUniTask();
-                if (this && handle.AssetObject == null)
-                    throw new System.InvalidOperationException($"垃圾元素 {id} 的精灵无法加载：{handle.LastError}");
-            }
-            catch
-            {
-                if (_assetHandles.TryGetValue(id, out var current) && current == handle)
-                {
-                    _assetHandles.Remove(id);
-                    handle.Dispose();
-                }
-                throw;
-            }
-            if (this == null || _shapes.ContainsKey(id)) return;
-            var sprite = handle.AssetObject as Sprite;
-            if (sprite == null) throw new System.InvalidOperationException($"垃圾元素 {id} 的精灵无法加载：{handle.LastError}");
+            if (!handle.IsValid || handle.Status != EOperationStatus.Succeed || !(handle.AssetObject is Sprite sprite))
+                throw new System.InvalidOperationException($"Scrap sprite {id} unavailable");
             var name = sprite.name;
             _shapes.Add(id, new ScrapSpriteShape(sprite, _masks[name], _root.FindScrapShadow(name)));
+        }
+
+        private async UniTask WarmShapeAsync(int id)
+        {
+            var handle = GameManager.Instance.RequestScrapSprite(id);
+            if (!handle.IsDone) await handle.ToUniTask();
+            if (this && _round == null && handle.IsValid) BuildShape(id, handle);
         }
 
         // 大件保留辨识角度。用外接圆限制中心，打乱时旋转也不会扫出桶口。
@@ -377,52 +409,53 @@ namespace GameLogic.GamePlay.CorePlay.View
             _warming = true;
             try
             {
-                await LoadMasksAsync();
-                if (!this || _round != null) return;
                 var bag = GameManager.Instance.Collection;
                 var tables = ConfigSystem.Instance.Tables;
                 int target = bag.board?.elements?.Length ?? 0;
                 if (bag.orderOffers != null)
                     foreach (int id in bag.orderOffers)
                         target = Mathf.Max(target, tables.TbOrder.GetOrDefault(id)?.PieceCount ?? 0);
-                target = Mathf.Clamp(target, 60, 120);
+                target = Mathf.Clamp(target, 60, 160);
                 await UniTask.WhenAll(WarmPoolAsync(target), WarmShapesAsync(bag.board?.elements));
             }
             finally { _warming = false; }
         }
 
-        private async UniTask WarmPoolAsync(int target)
+        private ScrapRound _waitingForSprites;
+
+        private async UniTask WarmPoolAsync(int target, ScrapRound owner = null)
         {
-            while (this && _round == null && _pool.Count < target)
+            while (this && _round == owner && _waitingForSprites == owner && _pool.Count < target)
             {
-                double until = Time.realtimeSinceStartupAsDouble + .001;
-                for (int n = 0; n < 4 && _pool.Count < target; n++)
+                bool slowFrame = Time.unscaledDeltaTime > .025f;
+                int batch = slowFrame ? 12 : 16;
+                double until = Time.realtimeSinceStartupAsDouble + (slowFrame ? .002 : .003);
+                for (int n = 0; n < batch && _pool.Count < target; n++)
                 {
                     _pool.Push(NewPiece());
                     if (Time.realtimeSinceStartupAsDouble >= until) break;
                 }
-                await UniTask.NextFrame();
+                if (_pool.Count < target) await UniTask.NextFrame();
             }
         }
 
         private async UniTask WarmShapesAsync(int[] saved)
         {
+            EnsureMasks();
             // 继续游戏的种类已经确定。新单种类在接单后随机抽取，不提前消耗随机数。
             if (saved != null)
             {
+                var ids = new HashSet<int>();
+                var loading = new List<UniTask>();
                 foreach (int id in saved)
-                {
-                    if (!this || _round != null) return;
-                    if (_shapes.ContainsKey(id)) continue;
-                    await LoadShapeAsync(id);
-                    await UniTask.NextFrame();
-                }
+                    if (ids.Add(id) && !_shapes.ContainsKey(id)) loading.Add(WarmShapeAsync(id));
+                await UniTask.WhenAll(loading);
             }
             foreach (var element in ConfigSystem.Instance.Tables.TbScrapElement.DataList)
             {
                 if (!this || _round != null) return;
                 if (_shapes.ContainsKey(element.Id)) continue;
-                await LoadShapeAsync(element.Id);
+                await WarmShapeAsync(element.Id);
                 await UniTask.NextFrame();
             }
         }
@@ -442,7 +475,7 @@ namespace GameLogic.GamePlay.CorePlay.View
             return new PieceView { Transform = node, Renderer = visual, Shadow = shadow };
         }
 
-        private void CreatePiece(int id, Vector2 point, float size, Rect area, int sortOrder, bool large = false)
+        private void CreatePiece(int id, Vector2 point, float size, Rect area, int sortOrder, bool large = false, float[] poses = null)
         {
             var shape = _shapes[id];
             var box = _round.Pieces[_pieces.Count].IsBox;
@@ -452,6 +485,7 @@ namespace GameLogic.GamePlay.CorePlay.View
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (reuse) EntryPerf.PoolHits++; else EntryPerf.Created++;
 #endif
+            if (reuse) LoadStatus.PoolHits++;
             var view = reuse ? _pool.Pop() : NewPiece(shadow != null);
             Transform node = view.Transform;
             view.Shape = shape;
@@ -460,43 +494,54 @@ namespace GameLogic.GamePlay.CorePlay.View
             view.IsBox = box;
             view.BinOrder = 0;
             view.BounceAfterSlide = false;
-            point = BinPoint(point, size, large, area);
-            if (large)
+            if (poses != null)
             {
-                // 在最近两层的大件间选较空的位置，避免夹到同一桶角。
-                float best = -1f;
-                for (int n = 0; n < 10; n++)
-                {
-                    Vector2 candidate = n == 0 ? point : BinPoint(area.center +
-                        Vector2.Scale(Random.insideUnitCircle, area.size * .5f), size, true, area);
-                    float distance = float.MaxValue;
-                    for (int j = _pieces.Count - 1; j >= 0; j--)
-                    {
-                        if (_round.Pieces[j].Layer < _round.Pieces[_pieces.Count].Layer - 1) break;
-                        if (_pieces[j].IsLarge)
-                            distance = Mathf.Min(distance, (candidate - (Vector2)_pieces[j].Transform.localPosition).sqrMagnitude);
-                    }
-                    if (distance <= best) continue;
-                    best = distance;
-                    point = candidate;
-                }
+                int offset = 4 * _pieces.Count;
+                node.SetLocalPositionAndRotation(new Vector3(poses[offset], poses[offset + 1], 0),
+                    Quaternion.Euler(0, 0, poses[offset + 2]));
+                node.localScale = Vector3.one * poses[offset + 3];
             }
-            node.localPosition = point;
-            node.localRotation = Quaternion.Euler(0f, 0f, large ? Random.Range(-22f, 22f) : Random.Range(-165f, 165f));
-            node.localScale = Vector3.one * (size / shape.Side);
+            else
+            {
+                point = BinPoint(point, size, large, area);
+                if (large)
+                {
+                    // 在最近两层的大件间选较空的位置，避免夹到同一桶角。
+                    float best = -1f;
+                    for (int n = 0; n < 10; n++)
+                    {
+                        Vector2 candidate = n == 0 ? point : BinPoint(area.center +
+                            Vector2.Scale(Random.insideUnitCircle, area.size * .5f), size, true, area);
+                        float distance = float.MaxValue;
+                        for (int j = _pieces.Count - 1; j >= 0; j--)
+                        {
+                            if (_round.Pieces[j].Layer < _round.Pieces[_pieces.Count].Layer - 1) break;
+                            if (_pieces[j].IsLarge)
+                                distance = Mathf.Min(distance, (candidate - (Vector2)_pieces[j].Transform.localPosition).sqrMagnitude);
+                        }
+                        if (distance <= best) continue;
+                        best = distance;
+                        point = candidate;
+                    }
+                }
+                node.localPosition = point;
+                node.localRotation = Quaternion.Euler(0f, 0f, large ? Random.Range(-22f, 22f) : Random.Range(-165f, 165f));
+                node.localScale = Vector3.one * (size / shape.Side);
+            }
 
+            bool visible = poses == null || !_round.Pieces[_pieces.Count].Collected;
             // 仅缩放美术子节点，拾取、遮挡和投影始终使用父节点的原尺寸。
             var renderer = view.Renderer;
             renderer.transform.localPosition = Vector3.zero;
             renderer.transform.localScale = Vector3.one;
-            renderer.enabled = true;
+            renderer.enabled = visible;
             renderer.color = Color.white;
             renderer.sprite = shape.Sprite;
             renderer.sortingLayerID = _root.ScrapSortingLayer;
             renderer.sortingOrder = sortOrder;
             if (shadow != null)
             {
-                view.Shadow.enabled = true;
+                view.Shadow.enabled = visible;
                 view.Shadow.sprite = shadow;
                 view.Shadow.sortingLayerID = renderer.sortingLayerID;
                 view.Shadow.sortingOrder = sortOrder - 1;
@@ -533,13 +578,16 @@ namespace GameLogic.GamePlay.CorePlay.View
             }
         }
 
-        private static bool Touches(PieceView above, PieceView below)
+        private static OverlapBody OverlapPose(PieceView item) => new OverlapBody
         {
-            if (below.IsBox)
-                return above.Shape.Intersects(below.Shape,
-                    below.InversePose * above.LocalPose, above.InversePose * below.LocalPose);
-            return Overlaps(above,below) || Overlaps(below,above);
-        }
+            Shape = item.Shape.Overlap,
+            LocalPose = item.LocalPose,
+            InversePose = item.InversePose,
+            IsBox = item.IsBox
+        };
+
+        private static bool Touches(PieceView above, PieceView below) =>
+            ScrapOcclusion.Touches(OverlapPose(above), OverlapPose(below));
 
         private void RefreshBoxHints()
         {
@@ -606,13 +654,13 @@ namespace GameLogic.GamePlay.CorePlay.View
         }
 
         // 网格坐标相对桶内 Content，屏幕适配只移动父节点，不影响索引。
-        private const int GridSize = 8;
+        private const int GridSize = ScrapOcclusion.GridSize;
         private readonly List<int>[] _cells = new List<int>[GridSize * GridSize];
         private readonly HashSet<int> _neighbors = new HashSet<int>();
         private Vector2 _gridScale;
 
-        private int CellX(float x) => Mathf.Clamp(Mathf.FloorToInt(x * _gridScale.x + GridSize / 2), 0, GridSize - 1);
-        private int CellY(float y) => Mathf.Clamp(Mathf.FloorToInt(y * _gridScale.y + GridSize / 2), 0, GridSize - 1);
+        private int CellX(float x) => ScrapOcclusion.Cell(x, _gridScale.x);
+        private int CellY(float y) => ScrapOcclusion.Cell(y, _gridScale.y);
 
         private static void CachePose(PieceView item)
         {
@@ -649,9 +697,13 @@ namespace GameLogic.GamePlay.CorePlay.View
             }
         }
 
-        private void CacheOcclusion()
+        private OverlapBody[] _overlapBodies = new OverlapBody[0];
+        private readonly List<int> _overlapPairs = new List<int>(2048);
+
+        private void CacheOcclusion(BoardLoadStatus timing = null)
         {
-            foreach (var cell in _cells) cell?.Clear();
+            if (_overlapBodies.Length < _pieces.Count)
+                _overlapBodies = new OverlapBody[_pieces.Count];
             var area = _root.ScrapArea;
             _gridScale = new Vector2(GridSize / area.x, GridSize / area.y);
             int index = 0;
@@ -662,32 +714,40 @@ namespace GameLogic.GamePlay.CorePlay.View
                 piece.Covered.Clear();
                 piece.Blockers = 0;
             }
-            foreach (var below in _pieces)
+            foreach (var piece in _pieces)
             {
-                if (_round.Pieces[below.Index].Collected) continue;
-                IndexPiece(below);
-                _neighbors.Clear();
-                Gather(below.CellBounds);
-                foreach (int i in _neighbors)
+                if (_round.Pieces[piece.Index].Collected) continue;
+                var tr = piece.Transform;
+                tr.GetLocalPositionAndRotation(out var position, out var rotation);
+                _overlapBodies[piece.Index] = new OverlapBody
                 {
-                    if (i == below.Index) continue;
-                    var above = _pieces[i];
-                    if (!above.CellBounds.Overlaps(below.CellBounds) || !Touches(above, below)) continue;
-                    above.Covered.Add(below);
-                    below.Blockers++;
-                }
+                    Shape = piece.Shape.Overlap, IsBox = piece.IsBox,
+                    Position = position, Rotation = rotation, Scale = tr.localScale
+                };
             }
+            if (timing != null) timing.InputReady = Time.realtimeSinceStartupAsDouble;
+            ScrapOcclusion.Build(_overlapBodies, _pieces.Count, _gridScale, _cells, _overlapPairs);
+            if (timing != null) timing.GridReady = Time.realtimeSinceStartupAsDouble;
+            foreach (var piece in _pieces)
+            {
+                var body = _overlapBodies[piece.Index];
+                if (body.Shape == null) continue;
+                piece.LocalPose = body.LocalPose;
+                piece.RestInverse = piece.InversePose = body.InversePose;
+                piece.RestBounds = piece.CellBounds = body.CellBounds;
+            }
+            int end = _overlapPairs.Count;
+            for (int k = 0; k < end; k += 2)
+            {
+                var below = _pieces[_overlapPairs[k + 1]];
+                _pieces[_overlapPairs[k]].Covered.Add(below);
+                below.Blockers++;
+            }
+            System.Array.Clear(_overlapBodies, 0, _pieces.Count);
+            if (timing != null) timing.LinksReady = Time.realtimeSinceStartupAsDouble;
             for (int i = 0; i < _pieces.Count; i++)
                 if (!_round.Pieces[i].Collected) _pieces[i].Renderer.color = TargetColor(_pieces[i]);
             RefreshBoxHints();
-        }
-
-        private static bool Overlaps(PieceView source, PieceView target)
-        {
-            var toTarget = target.InversePose * source.LocalPose;
-            foreach (Vector2 sample in source.Shape.Samples)
-                if (target.Shape.CoversSample(toTarget.MultiplyPoint3x4(sample))) return true;
-            return false;
         }
 
         private static Color TargetColor(PieceView piece)
@@ -1179,7 +1239,7 @@ namespace GameLogic.GamePlay.CorePlay.View
         // 生成和续局都先建立局部坐标快照。此时棋盘仍隐藏，开场动画只读取最终落点。
         private async UniTask PreparePileAsync(ScrapRound round, bool arrange, double until)
         {
-            var bodies = new ScrapPile.Body[_pieces.Count];
+            var bodies = new SupportBody[_pieces.Count];
             using (EntryPerf.Sample(EntryPerf.Stage.PrepareBodies))
             {
                 for (int i = 0; i < bodies.Length; i++)
@@ -1187,9 +1247,9 @@ namespace GameLogic.GamePlay.CorePlay.View
                     var view = _pieces[i];
                     var model = _round.Pieces[i];
                     var tr = view.Transform;
-                    var body = bodies[i] = new ScrapPile.Body
+                    var body = bodies[i] = new SupportBody
                     {
-                        Shape = view.Shape, Large = view.IsLarge, Active = !model.Collected,
+                        Shape = view.Shape.Overlap, Name = view.Shape.Name, Large = view.IsLarge, Active = !model.Collected,
                         Depth = model.IsBox ? _layouts.Length - 1 : model.CurrentLayer,
                         Position = model.Collected ? view.BinPosition : tr.localPosition,
                         Scale = model.Collected ? view.BinScale : tr.localScale.x
@@ -1197,6 +1257,12 @@ namespace GameLogic.GamePlay.CorePlay.View
                     body.Rotate(model.Collected ? view.BinRotation.eulerAngles.z : tr.localEulerAngles.z);
                 }
                 _pile = new ScrapPile(bodies, _round.OrdinaryCount, _layouts, _root);
+            }
+            if (!arrange)
+            {
+                using (EntryPerf.Sample(EntryPerf.Stage.ArrangePile)) _pile.MeasureAll();
+                LoadStatus.Done = round.OrdinaryCount;
+                return;
             }
             int next = round.OrdinaryCount - 1;
             while (next >= 0)
@@ -1206,8 +1272,10 @@ namespace GameLogic.GamePlay.CorePlay.View
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
                     EntryPerf.PileYields++;
 #endif
+                    double waitStart = Time.realtimeSinceStartupAsDouble;
                     await UniTask.NextFrame();
                     if (!this || _round != round) return;
+                    LoadStatus.RecordWait(waitStart);
                     until = SliceEnd();
                 }
                 using (EntryPerf.Sample(EntryPerf.Stage.ArrangePile))
@@ -1216,11 +1284,6 @@ namespace GameLogic.GamePlay.CorePlay.View
                     {
                         int i = next--;
                         if (!bodies[i].Active) continue;
-                        if (!arrange)
-                        {
-                            _pile.Measure(i, true);
-                            continue;
-                        }
                         _pile.Arrange(i);
                         var body = CommitDepth(i);
                         var view = _pieces[i];
@@ -1228,11 +1291,12 @@ namespace GameLogic.GamePlay.CorePlay.View
                         view.Transform.localScale = Vector3.one * body.Scale;
                         if (view.Shadow != null) view.SyncShadow();
                     } while (next >= 0 && Time.realtimeSinceStartupAsDouble < until);
+                    LoadStatus.Done = round.OrdinaryCount - next - 1;
                 }
             }
         }
 
-        private ScrapPile.Body CommitDepth(int index)
+        private SupportBody CommitDepth(int index)
         {
             var body = _pile[index];
             _round.Pieces[index].CurrentLayer = body.Depth;
@@ -1564,8 +1628,7 @@ namespace GameLogic.GamePlay.CorePlay.View
             CacheOcclusion();
             if (!shuffled)
             {
-                for (int i = 0; i < _round.OrdinaryCount; i++)
-                    if (_pile[i].Active) _pile.Measure(i, true);
+                _pile.MeasureAll();
             }
             _moves.Clear();
             if (_layoutDirty) OnSlotLayout(_slotLayout);
@@ -1682,11 +1745,7 @@ namespace GameLogic.GamePlay.CorePlay.View
             EntryPerf.IntroStarted();
 #endif
             using var sample = EntryPerf.Sample(EntryPerf.Stage.Intro);
-            if (_round.SavedLayout?.poses != null)
-            {
-                RefreshBoxHints();
-                return;
-            }
+            LoadStatus.Enter(LoadStep.Intro);
             const float speed = 1.8f;
             const float layerInterval = .115f;
             const float waveTime = .10f;
@@ -1734,10 +1793,16 @@ namespace GameLogic.GamePlay.CorePlay.View
                     shadow.color = color;
                 }
             }
-            if (items.Count == 0) return;
+            if (items.Count == 0)
+            {
+                LoadStatus.Enter(LoadStep.Ready);
+                return;
+            }
 
-            // 保持层间顺序和回弹比例，限制深层订单的总等待时间。
-            float seconds = Mathf.Min(duration / speed, .4f);
+            // 续局沿用分层展开和回弹，缩短等待时间，槽内物品保持原位。
+            float seconds = _round.SavedLayout?.poses != null
+                ? Mathf.Clamp(duration / speed, .25f, .3f)
+                : Mathf.Min(duration / speed, .4f);
             _intro = DOVirtual.Float(0f, duration, seconds, time =>
             {
                 foreach (var item in items)
@@ -1774,11 +1839,14 @@ namespace GameLogic.GamePlay.CorePlay.View
                 EntryPerf.IntroEnded();
 #endif
                 RefreshBoxHints();
+                LoadStatus.Enter(LoadStep.Ready);
             });
         }
 
         public void Clear(bool keepLayout = false)
         {
+            LoadStatus.Reset();
+            _waitingForSprites = null;
             _waitingForIntro = false;
             _intro?.Kill();
             _intro = null;
@@ -1839,10 +1907,6 @@ namespace GameLogic.GamePlay.CorePlay.View
                 piece.Bounce?.Kill();
             }
             _round = null;
-            foreach (var handle in _assetHandles.Values) handle.Dispose();
-            _assetHandles.Clear();
-            _maskHandle?.Dispose();
-            _maskHandle = null;
             _burstHandle?.Dispose();
         }
     }
