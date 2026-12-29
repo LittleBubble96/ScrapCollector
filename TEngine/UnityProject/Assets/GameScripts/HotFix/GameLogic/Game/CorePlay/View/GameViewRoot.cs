@@ -33,6 +33,9 @@ namespace GameLogic.GamePlay.CorePlay.View
             return null;
         }
 
+        private readonly SpriteRenderer[] _slotFrames = new SpriteRenderer[ScrapRound.SlotCount];
+        private readonly Color[] _slotColors = new Color[ScrapRound.SlotCount];
+        private int _warningStart = ScrapRound.SlotCount;
         private readonly Transform[] _slots = new Transform[ScrapRound.SlotCount];
         private readonly Vector3[] _slotCenters = new Vector3[ScrapRound.SlotCount];
         private SpriteRenderer _rack;
@@ -52,6 +55,22 @@ namespace GameLogic.GamePlay.CorePlay.View
         public Transform ScrapContent { get; private set; }
         public Vector2 ScrapArea => GetScrapArea(_inside.size);
         public int ScrapSortingLayer => _inside.sortingLayerID;
+        internal void UpdateSlotWarning(int occupied)
+        {
+            int start = occupied >= _slots.Length - 2 && occupied < _slots.Length ? occupied : _slots.Length;
+            for (int i = _warningStart; i < start; i++)
+                if (_slotFrames[i]) _slotFrames[i].color = _slotColors[i];
+            _warningStart = start;
+            if (start == _slots.Length) return;
+
+            float amount = .4f + .25f * Mathf.Sin(Time.unscaledTime * 5f);
+            for (int i = start; i < _slots.Length; i++)
+            {
+                var color = _slotColors[i];
+                _slotFrames[i].color = Color.Lerp(color, new Color(1f, .55f, .27f, color.a), amount);
+            }
+        }
+
         public Vector3 SlotCenter(int index) => _slotCenters[index];
         public float SlotIconSize => _slotSize * slotRoot.lossyScale.x * 0.81f;
 
@@ -190,7 +209,10 @@ namespace GameLogic.GamePlay.CorePlay.View
                 Transform slot = i == 0 ? template : Instantiate(template, slotContent, false);
                 slot.localPosition = new Vector3((i - (_slots.Length - 1) * 0.5f) * slotPitch, slotY, 0f);
                 slot.localScale = Vector3.one * (_slotSize / artSide);
-                slot.GetComponentInChildren<SpriteRenderer>().sortingOrder = 601;
+                var frame = slot.GetComponentInChildren<SpriteRenderer>();
+                frame.sortingOrder = 601;
+                _slotFrames[i] = frame;
+                _slotColors[i] = frame.color;
                 _slots[i] = slot;
             }
             _rack.sortingOrder = 600;

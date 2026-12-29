@@ -1,4 +1,4 @@
-﻿using UnityEngine.UI;
+using UnityEngine.UI;
 
 namespace GameLogic
 {
@@ -8,77 +8,75 @@ namespace GameLogic
     /// </summary>
     public static class UIInteractionLock
     {
-        private static int _lockCount;
+        private static readonly System.Collections.Generic.List<LockHandle> Locks = new();
+        public static bool IsLocked => Locks.Count != 0;
 
-        public static bool IsLocked => _lockCount > 0;
-
-        public static System.IDisposable Acquire()
+        // 棋盘始终使用 IsLocked。弹窗仅能通过自己的锁，广告等其他锁仍优先。
+        internal static bool Blocks(UIWindow window)
         {
-            _lockCount++;
-            return new LockHandle();
+            foreach (var handle in Locks)
+                if (window == null || handle.AllowedWindow != window)
+                    return true;
+            return false;
+        }
+
+        public static System.IDisposable Acquire() => Acquire(null);
+
+        internal static System.IDisposable Acquire(UIWindow allowedWindow)
+        {
+            var handle = new LockHandle(allowedWindow);
+            Locks.Add(handle);
+            return handle;
         }
 
         private sealed class LockHandle : System.IDisposable
         {
-            private bool _disposed;
+            internal readonly UIWindow AllowedWindow;
 
-            public void Dispose()
-            {
-                if (_disposed) return;
-                _disposed = true;
-                _lockCount = System.Math.Max(0, _lockCount - 1);
-            }
+            internal LockHandle(UIWindow allowedWindow) => AllowedWindow = allowedWindow;
+            public void Dispose() => Locks.Remove(this);
         }
     }
 
     public class XYButton : UIWidget
     {
         private Button _button;
-        
         public bool Interactable { get => _button.interactable; set => _button.interactable = value; }
-
         public bool Enable { get => _button.enabled; set => _button.enabled = value; }
 
+        private event UnityEngine.Events.UnityAction _clicked;
+        private System.Action _itemClick;
         protected override void BindMemberProperty()
         {
             base.BindMemberProperty();
             _button = transform.GetComponent<Button>();
-        }
-        
-        public void OnAddListener(UnityEngine.Events.UnityAction call)
-        {
-            _button.onClick.AddListener(() =>
-            {
-                if (UIInteractionLock.IsLocked)
-                {
-                    return;
-                }
-
-                UIWindow parentWindow = GetParentWindow();
-                if (parentWindow != null && parentWindow.IsAnimating)
-                {
-                    return;
-                }
-                AudioSystem.Instance.PlayAudio(AudioDefine.btnClick_SFX , 1f);
-                call?.Invoke();
-            });
+            if (_button.TryGetComponent<Game.UI.UIButtonScaleAnim>(out var anim))
+                anim.Window = OwnerWindow;
+            _button.onClick.AddListener(OnClick);
         }
 
-        /// <summary>
-        /// 向上查找所属的 UIWindow。
-        /// </summary>
-        private UIWindow GetParentWindow()
+        public void OnAddListener(UnityEngine.Events.UnityAction call) => _clicked += call;
+        // 列表复用时只替换当前数据的回调，不清除其他监听。
+        internal void SetItemClick(System.Action click) => _itemClick = click;
+        private void OnClick()
         {
-            UIBase current = Parent;
-            while (current != null)
-            {
-                if (current is UIWindow window)
-                {
-                    return window;
-                }
-                current = current.Parent;
-            }
-            return null;
+            var window = OwnerWindow;
+            if (UIInteractionLock.Blocks(window) || !_button.isActiveAndEnabled || !_button.IsInteractable())
+                return;
+            if (window != null && (!window.IsOpen || window.IsAnimating))
+                return;
+            AudioSystem.Instance.PlayAudio(AudioDefine.btnClick_SFX, 1f);
+            _clicked?.Invoke();
+            _itemClick?.Invoke();
+        }
+
+        protected override void OnDestroy()
+        {
+            if (_button)
+                _button.onClick.RemoveListener(OnClick);
+            _clicked = null;
+            _itemClick = null;
+            base.OnDestroy();
         }
     }
 }

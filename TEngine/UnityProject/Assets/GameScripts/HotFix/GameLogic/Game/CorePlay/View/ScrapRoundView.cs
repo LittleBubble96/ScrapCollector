@@ -821,6 +821,8 @@ namespace GameLogic.GamePlay.CorePlay.View
 
         private void Update()
         {
+            if (_boardReady && _hasSlotLayout && _round != null)
+                _root.UpdateSlotWarning(_round.Slots.Count);
             if (_boardReady && !_usingTool) GameManager.Instance.CacheManager.FlushIfDue();
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
             ReportPerformance();
@@ -929,7 +931,10 @@ namespace GameLogic.GamePlay.CorePlay.View
             BeginFlight(sequence, flying);
             var node = flying.Transform;
             sequence.Insert(0, node.DORotate(Vector3.zero, SlotArrival));
-            sequence.Insert(0, node.DOScale(_root.SlotIconSize / flying.Shape.Side, SlotArrival));
+            const float liftTime = .055f;
+            sequence.Insert(0, node.DOScale(node.localScale * 1.08f, liftTime).SetEase(Ease.OutQuad));
+            sequence.Insert(liftTime, node.DOScale(_root.SlotIconSize / flying.Shape.Side, SlotArrival - liftTime)
+                .SetEase(Ease.InOutSine));
             sequence.InsertCallback(.045f, () => BounceUncoveredPieces(index));
             if (group == null)
             {
@@ -1845,6 +1850,7 @@ namespace GameLogic.GamePlay.CorePlay.View
 
         public void Clear(bool keepLayout = false)
         {
+            if (_root) _root.UpdateSlotWarning(0);
             LoadStatus.Reset();
             _waitingForSprites = null;
             _waitingForIntro = false;

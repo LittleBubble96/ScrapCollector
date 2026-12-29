@@ -1,4 +1,4 @@
-﻿using DG.Tweening;
+using DG.Tweening;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -7,102 +7,55 @@ namespace GameLogic.Game.UI
 {
     public class UIButtonScaleAnim : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
     {
-        protected static bool _confInitialized;
-        
         [SerializeField]
-        protected Transform _animTrans;
-        protected Vector3 _originScale;
-        protected Vector3 _animScale;
-        protected Button _button;
-
-        protected bool _hasBtn;
-        protected bool _isPressing;
-        protected Tweener _scaleTweener;
-        
-        private static float _scaleX;
-        private static float _scaleY;
-        
-        protected virtual Vector2 GetTargetScale()
-        {
-            if (!_confInitialized)
-            {
-                _confInitialized = true;
-                float confScale = 75 / 100f;
-                _scaleX = confScale;
-                _scaleY = confScale;
-            }
-
-            return new Vector2(_scaleX, _scaleY);
-        }
-
-        protected virtual void OnEnable()
+        private Transform _animTrans;
+        internal UIWindow Window { get; set; }
+        private Button _button;
+        private Tweener _tween;
+        private Vector3 _restScale;
+        private bool _pressed;
+        private void Awake()
         {
             if (!_animTrans)
-            {
                 _animTrans = transform;
-            }
-
-            _originScale = _animTrans.localScale;
-            if (_button == null)
-            {
-                _button = GetComponent<Button>();
-                _hasBtn = _button != null;
-            }
+            _button = GetComponent<Button>();
         }
 
-        protected virtual void OnDisable()
+        public void OnPointerDown(PointerEventData eventData)
         {
-            _scaleTweener?.Kill();
-            _animTrans.localScale = _originScale;
-        }
-
-        public virtual void OnPointerDown(PointerEventData eventData)
-        {
-            Vector2 confScale = GetTargetScale();
-            _animScale = new Vector3(_originScale.x * confScale.x, _originScale.y * confScale.y, _originScale.z);
-
-            if (_button.enabled == false)
-            {
-                _scaleTweener.Kill();
+            if (_pressed || !_button || !_button.isActiveAndEnabled || !_button.IsInteractable()
+                || UIInteractionLock.Blocks(Window) || Window?.IsAnimating == true
+                || eventData.button != PointerEventData.InputButton.Left)
                 return;
-            }
-
-            if (!_hasBtn || _button.interactable)
-            {
-                _scaleTweener?.Kill();
-                _scaleTweener = _animTrans.DOScale(_animScale, 0.1f);
-                _isPressing = true;
-            }
+            // 布局可能在 OnEnable 后才完成，连续点击时沿用第一次按下前的尺寸。
+            if (_tween == null)
+                _restScale = _animTrans.localScale;
+            _tween?.Kill();
+            _pressed = true;
+            var target = Vector3.Scale(_restScale, new Vector3(.75f, .75f, 1f));
+            _tween = _animTrans.DOScale(target, .1f).SetUpdate(true).SetAutoKill(false);
         }
 
-        public virtual void OnPointerUp(PointerEventData eventData)
+        public void OnPointerUp(PointerEventData eventData) => Release();
+        public void OnPointerExit(PointerEventData eventData) => Release();
+        private void Release()
         {
-            if (_button.enabled == false)
-            {
-                _scaleTweener.Kill();
+            if (!_pressed)
                 return;
-            }
-
-            ResumeAnim();
+            _pressed = false;
+            _tween?.Kill();
+            _tween = _animTrans.DOScale(_restScale, .07f).SetEase(Ease.OutBack).SetUpdate(true).OnKill(() => _tween = null);
         }
 
-        private void ResumeAnim()
+        private void OnDisable()
         {
-            if (!_hasBtn || _button.interactable)
-            {
-                _scaleTweener?.Kill();
-                _scaleTweener = _animTrans.DOScale(_originScale, 0.07f).SetEase(Ease.OutBack);
-            }
-
-            _isPressing = false;
-        }
-
-        public void OnPointerExit(PointerEventData eventData)
-        {
-            if (_isPressing)
-            {
-                ResumeAnim();
-            }
+            _pressed = false;
+            if (_tween == null)
+                return;
+            _tween.Kill();
+            _tween = null;
+            if (_animTrans)
+                _animTrans.localScale = _restScale;
         }
     }
 }
