@@ -14,7 +14,7 @@ namespace GameLogic
             PrepareBodies, ArrangePile, Occlusion, SaveBoard, Intro, WarmUI, BindUI, Ads, Props, Layout, Hud
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if SCRAP_PERF
         private static readonly string[] Names = System.Enum.GetNames(typeof(Stage));
         private static readonly ProfilerMarker[] Markers = System.Array.ConvertAll(Names, n => new ProfilerMarker("Scrap." + n));
         private static readonly double[] Elapsed = new double[Names.Length];
@@ -55,13 +55,13 @@ namespace GameLogic
 
         internal readonly struct Scope : System.IDisposable
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if SCRAP_PERF
             private readonly int _index;
             private readonly double _startTime;
 #endif
             internal Scope(Stage stage)
             {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if SCRAP_PERF
                 _index = (int)stage;
                 Markers[_index].Begin();
                 _startTime = Time.realtimeSinceStartupAsDouble;
@@ -70,7 +70,7 @@ namespace GameLogic
 
             public void Dispose()
             {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if SCRAP_PERF
                 Elapsed[_index] += Time.realtimeSinceStartupAsDouble - _startTime;
                 Markers[_index].End();
 #endif

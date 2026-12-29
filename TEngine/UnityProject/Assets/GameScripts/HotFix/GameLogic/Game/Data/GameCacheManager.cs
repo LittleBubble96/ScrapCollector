@@ -57,14 +57,14 @@ namespace GameLogic.Data
 
         public void Save()
         {
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if SCRAP_PERF
             double start = Time.realtimeSinceStartupAsDouble;
 #endif
             try
             {
                 _storage.WriteCache(JsonUtility.ToJson(CacheData));
                 _due = 0f;
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if SCRAP_PERF
                 double ms = (Time.realtimeSinceStartupAsDouble - start) * 1000;
                 if (ms >= 4) TEngine.Log.Info($"[ScrapPerf] saveMs={ms:F2}");
 #endif

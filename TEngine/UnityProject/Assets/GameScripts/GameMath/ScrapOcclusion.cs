@@ -114,8 +114,149 @@ namespace GameMath
         internal int Seen;
     }
 
+    // PieceView shares these fields with the AOT search, including poses
+    // updated while a previous pickup is still animating.
+    public class BouncePiece
+    {
+        public SupportBody Body;
+        public Transform Transform;
+        public Sprite BounceSprite;
+        public Matrix4x4 LandingPose, RestInverse, LocalPose, InversePose;
+        public Rect RestBounds, CellBounds;
+    }
+
+    public sealed class BounceSearch
+    {
+        private readonly HashSet<int> _neighbors = new HashSet<int>();
+        private readonly List<int> _uncovered = new List<int>();
+        private readonly List<ScrapOcclusion.RestCover> _covers = new List<ScrapOcclusion.RestCover>(32);
+        private readonly List<(int index, float area, bool exposed)> _results =
+            new List<(int, float, bool)>();
+        private readonly List<int>[] _cells;
+        private readonly int _ordinary;
+        public readonly BouncePiece[] Pieces;
+
+        public BounceSearch(int count, int ordinary, List<int>[] cells)
+        {
+            Pieces = new BouncePiece[count];
+            _ordinary = ordinary;
+            _cells = cells;
+        }
+
+        private void Gather(Rect rect, Vector2 scale)
+        {
+            _neighbors.Clear();
+            int right = ScrapOcclusion.Cell(rect.xMax, scale.x);
+            int top = ScrapOcclusion.Cell(rect.yMax, scale.y);
+            int left = ScrapOcclusion.Cell(rect.xMin, scale.x);
+            for (int y = ScrapOcclusion.Cell(rect.yMin, scale.y); y <= top; y++)
+            for (int x = left; x <= right; x++)
+            {
+                var cell = _cells[y * ScrapOcclusion.GridSize + x];
+                if (cell == null) continue;
+                foreach (int i in cell) _neighbors.Add(i);
+            }
+        }
+
+        public int IndexAt(int rank) => _results[rank].index;
+        public bool ExposedAt(int rank) => _results[rank].exposed;
+
+        public int Find(int removed, Vector2 scale, HashSet<int> moved)
+        {
+            _results.Clear();
+            var taken = Pieces[removed];
+            Gather(taken.CellBounds, scale);
+            _uncovered.Clear();
+            foreach (int i in _neighbors)
+                if (i > removed && i < _ordinary && Pieces[i].Body.Active &&
+                    taken.CellBounds.Overlaps(Pieces[i].CellBounds)) _uncovered.Add(i);
+
+            foreach (int i in _uncovered)
+            {
+                var piece = Pieces[i];
+                var shape = piece.Body.Shape;
+                ulong mask = ScrapOcclusion.BounceMask(shape, taken.Body.Shape,
+                    taken.InversePose * piece.LocalPose);
+                if (mask == 0) continue;
+                _covers.Clear();
+                Gather(piece.RestBounds, scale);
+                // The grid still indexes moving pieces at their old positions.
+                foreach (int j in moved) _neighbors.Add(j);
+                foreach (int j in _neighbors)
+                {
+                    var above = Pieces[j];
+                    if (j < i && above.Body.Active && piece.RestBounds.Overlaps(above.RestBounds))
+                        _covers.Add(new ScrapOcclusion.RestCover(above.Body.Shape, above.RestBounds, above.RestInverse));
+                }
+                var pose = moved.Contains(i) ? piece.LandingPose : piece.LocalPose;
+                int revealed = ScrapOcclusion.CountRevealed(shape, pose, mask, _covers, out bool exposed);
+                if (revealed < 2 || revealed < shape.Samples.Length * .10f) continue;
+                Vector2 size = piece.BounceSprite.bounds.size * piece.Transform.localScale.x;
+                _results.Add((i, revealed * size.x * size.y, exposed));
+            }
+            _results.Sort((a, b) => b.area.CompareTo(a.area));
+            return Mathf.Min(2, _results.Count);
+        }
+    }
+
     public static class ScrapOcclusion
     {
+        public readonly struct RestCover
+        {
+            private readonly OverlapShape _shape;
+            private readonly Rect _bounds;
+            private readonly Matrix4x4 _inverse;
+
+            public RestCover(OverlapShape shape, Rect bounds, Matrix4x4 inverse)
+            {
+                _shape = shape;
+                _bounds = bounds;
+                _inverse = inverse;
+            }
+
+            internal bool Covers(Vector2 point) =>
+                _bounds.Contains(point) && _shape.Contains(_inverse.MultiplyPoint3x4(point));
+        }
+
+        // The mask has at most 8x8 samples. Reject impossible bounces before
+        // gathering neighbours, then test visibility at the landing pose.
+        public static ulong BounceMask(OverlapShape piece, OverlapShape taken, Matrix4x4 toTaken)
+        {
+            ulong mask = 0;
+            int hits = 0;
+            var samples = piece.Samples;
+            for (int k = 0; k < samples.Length; k++)
+            {
+                if (!taken.Contains(toTaken.MultiplyPoint3x4(samples[k]))) continue;
+                mask |= 1UL << k;
+                hits++;
+            }
+            return hits < 2 || hits < samples.Length * .10f ? 0 : mask;
+        }
+
+        public static int CountRevealed(OverlapShape piece, Matrix4x4 pose, ulong mask,
+            List<RestCover> covers, out bool exposed)
+        {
+            exposed = true;
+            int revealed = 0;
+            for (int k = 0; k < piece.Samples.Length; k++)
+            {
+                bool inside = (mask & (1UL << k)) != 0;
+                if (!inside && !exposed) continue;
+                Vector2 point = pose.MultiplyPoint3x4(piece.Samples[k]);
+                bool covered = false;
+                foreach (var cover in covers)
+                {
+                    if (!cover.Covers(point)) continue;
+                    covered = true;
+                    break;
+                }
+                if (covered) exposed = false;
+                else if (inside) revealed++;
+            }
+            return revealed;
+        }
+
         public const int GridSize = 8;
 
         public static int Cell(float value, float scale) =>

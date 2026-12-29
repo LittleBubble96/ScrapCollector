@@ -166,7 +166,6 @@ namespace GameLogic
             // 绑定全局通关事件 → 自动存档 + 弹出结算
             GameEvent.AddEventListener<int>(EventDefine.Event_LevelCompleted, OnLevelCompleted);
 
-            Log.Info("[GameManager] 所有模块初始化完成");
         }
 
         // ================ 启动玩法 ================
@@ -191,7 +190,7 @@ namespace GameLogic
         {
             if (ChangingOrder) return;
             EntryStartedAt = Time.realtimeSinceStartupAsDouble;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if SCRAP_PERF
             EntryPerf.Begin(entry, EntryStartedAt);
 #endif
             if (ConfigSystem.Instance.Tables.TbOrder.GetOrDefault(levelId) == null) return;
@@ -211,7 +210,7 @@ namespace GameLogic
                 double viewStart = Time.realtimeSinceStartupAsDouble;
                 await EnsureViewAsync();
                 EntryViewWait = Time.realtimeSinceStartupAsDouble - viewStart;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if SCRAP_PERF
                 EntryPerf.ViewWait = EntryViewWait;
 #endif
                 if (_released) return;
@@ -243,16 +242,15 @@ namespace GameLogic
                 _corePlayView.OnEnterGameAnim();
                 if (charge) EnergySystem.Publish();
 
-                Log.Info($"[GameManager] CorePlay 启动，当前关卡: {levelId}");
                 var home = await GameModule.UI.GetUIAsyncAwait<UIHome>();
                 home?.ExitAds();
                 try
                 {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if SCRAP_PERF
                     double uiStart = Time.realtimeSinceStartupAsDouble;
 #endif
                     await GameModule.UI.ShowUIAsyncAwait<UICorePlay>();
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if SCRAP_PERF
                     EntryPerf.UIWait = Time.realtimeSinceStartupAsDouble - uiStart;
 #endif
                     GameModule.UI.HideUI<UIHome>();
@@ -427,7 +425,7 @@ namespace GameLogic
         {
             if (ChangingOrder || _corePlayGamePlay.Scrap?.State != ScrapRoundState.Full || PropDefine.Energy <= 0) return;
             EntryStartedAt = Time.realtimeSinceStartupAsDouble;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if SCRAP_PERF
             EntryPerf.Begin("retry", EntryStartedAt);
 #endif
             EntryViewWait = 0;

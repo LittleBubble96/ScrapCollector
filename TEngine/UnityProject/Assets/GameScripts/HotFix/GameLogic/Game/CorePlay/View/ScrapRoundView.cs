@@ -13,12 +13,11 @@ namespace GameLogic.GamePlay.CorePlay.View
     /// <summary>订单的场景渲染、拾取和动画。槽位顺序与结算由 ScrapRound 管理。</summary>
     internal sealed class ScrapRoundView : MonoBehaviour
     {
-        private sealed class PieceView
+        private sealed class PieceView : BouncePiece
         {
             public ScrapSpriteShape Shape;
             public SpriteRenderer Renderer;
             public SpriteRenderer Shadow;
-            public Transform Transform;
             public int Blockers;
             public int Index;
             public bool IsBox;
@@ -28,11 +27,6 @@ namespace GameLogic.GamePlay.CorePlay.View
             public Tween SlotMotion;
             public Tween Brightness;
             public Tween Bounce;
-            public Matrix4x4 LandingPose;
-            public Matrix4x4 RestInverse;
-            public Rect RestBounds;
-            public Rect CellBounds;
-            public Matrix4x4 LocalPose, InversePose;
             public bool BounceAfterSlide;
             public Vector3 BinPosition;
             public Quaternion BinRotation;
@@ -66,10 +60,7 @@ namespace GameLogic.GamePlay.CorePlay.View
         private (Rect area, float scale)[] _layouts;
         private ScrapPile _pile;
         private readonly List<int> _falling = new List<int>();
-        private readonly List<int> _uncovered = new List<int>();
-        private readonly List<PieceView> _nearby = new List<PieceView>();
-        private readonly List<(PieceView piece, float area, bool exposed)> _bounceCandidates =
-            new List<(PieceView, float, bool)>();
+        private BounceSearch _bounceSearch;
         private bool _occlusionDirty;
         private const float BrightnessDuration = 0.09f;
         private GameViewRoot _root;
@@ -102,7 +93,7 @@ namespace GameLogic.GamePlay.CorePlay.View
 
         internal readonly BoardLoadStatus LoadStatus = new BoardLoadStatus();
         internal bool NeedsLayout => !_hasSlotLayout || !_hasBinLayout;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if SCRAP_PERF
         private bool _reportInput;
 #endif
 
@@ -151,7 +142,7 @@ namespace GameLogic.GamePlay.CorePlay.View
 
         private async UniTask CreateBoardAsync(ScrapRound round)
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if SCRAP_PERF
             double start = Time.realtimeSinceStartupAsDouble;
             EntryPerf.BeforeBoard = start - GameManager.Instance.EntryStartedAt;
 #endif
@@ -159,7 +150,7 @@ namespace GameLogic.GamePlay.CorePlay.View
             LoadStatus.MaskReady = _masks != null;
             EnsureMasks();
             LoadStatus.Enter(LoadStep.Sprites);
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if SCRAP_PERF
             double masks = Time.realtimeSinceStartupAsDouble;
             EntryPerf.Masks = masks - start;
 #endif
@@ -201,7 +192,7 @@ namespace GameLogic.GamePlay.CorePlay.View
             LoadStatus.Enter(LoadStep.Build);
             foreach (var pair in pending) BuildShape(pair.Key, pair.Value);
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if SCRAP_PERF
             EntryPerf.Sprites = Time.realtimeSinceStartupAsDouble - masks;
 #endif
             LoadStatus.Enter(LoadStep.Items, round.OrdinaryCount);
@@ -271,7 +262,7 @@ namespace GameLogic.GamePlay.CorePlay.View
                 }
                 LoadStatus.Done = next;
                 if (next == round.OrdinaryCount) break;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if SCRAP_PERF
                 EntryPerf.CreateYields++;
 #endif
                 double waitStart = Time.realtimeSinceStartupAsDouble;
@@ -301,7 +292,7 @@ namespace GameLogic.GamePlay.CorePlay.View
             await PreparePileAsync(round, !resume, until);
             if (!this || _round != round) return;
             LoadStatus.Enter(LoadStep.Overlap);
-            using (EntryPerf.Sample(EntryPerf.Stage.Occlusion)) CacheOcclusion(LoadStatus);
+            using (EntryPerf.Sample(EntryPerf.Stage.Occlusion)) CacheOcclusion(BoardLoadStatus.Enabled ? LoadStatus : null);
             _boardReady = true;
             if (resume)
             {
@@ -330,9 +321,11 @@ namespace GameLogic.GamePlay.CorePlay.View
             for (int i = 0; i < _pieces.Count; i++)
             {
                 // 逻辑堆保存桶内最终落点，补位时无需读取动画中间帧或分解矩阵。
+                bool inBin = !_round.Pieces[i].Collected;
+                // Previously collected items keep their saved bin pose until returned.
+                if (defer && !inBin && _snapshot != null && _snapshot.collected[i]) continue;
                 var body = _pile[i];
                 var item = _pieces[i];
-                bool inBin = !_round.Pieces[i].Collected;
                 Vector2 p = inBin ? body.Position : (Vector2)item.BinPosition;
                 poses[4*i] = p.x;
                 poses[4*i+1] = p.y;
@@ -482,7 +475,7 @@ namespace GameLogic.GamePlay.CorePlay.View
             Sprite shadow = shape.Shadow;
             if (shadow == null && !box) shadow = shape.Sprite;
             bool reuse = !box && _pool.Count > 0;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if SCRAP_PERF
             if (reuse) EntryPerf.PoolHits++; else EntryPerf.Created++;
 #endif
             if (reuse) LoadStatus.PoolHits++;
@@ -776,7 +769,7 @@ namespace GameLogic.GamePlay.CorePlay.View
 
         private void RefreshAfterSettling()
         {
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if SCRAP_PERF
             double start = Time.realtimeSinceStartupAsDouble;
 #endif
             foreach (int index in _movedPieces)
@@ -795,13 +788,13 @@ namespace GameLogic.GamePlay.CorePlay.View
             _movedPieces.Clear();
             _occlusionDirty = false;
             RefreshBoxHints();
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if SCRAP_PERF
             _settleMs = Mathf.Max(_settleMs, (float)((Time.realtimeSinceStartupAsDouble - start) * 1000));
 #endif
         }
 
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
-        private float _elapsed, _worstFrame, _pickMs, _bounceMs, _settleMs;
+#if SCRAP_PERF
+        private float _elapsed, _worstFrame, _pickMs, _bounceMs, _settleMs, _releaseMs, _snapshotMs;
         private int _frames, _picks;
 
         private void ReportPerformance()
@@ -813,9 +806,10 @@ namespace GameLogic.GamePlay.CorePlay.View
             _worstFrame = Mathf.Max(_worstFrame, dt * 1000f);
             if (_elapsed < 3f) return;
             Log.Info($"[ScrapPerf] fps={_frames / _elapsed:F1} maxFrameMs={_worstFrame:F1} " +
-                     $"picks={_picks} maxPickMs={_pickMs:F2} maxBounceMs={_bounceMs:F2} maxSettleMs={_settleMs:F2}");
+                     $"picks={_picks} maxPickMs={_pickMs:F2} maxReleaseMs={_releaseMs:F2} " +
+                     $"maxSnapshotMs={_snapshotMs:F2} maxBounceMs={_bounceMs:F2} maxSettleMs={_settleMs:F2}");
             _frames = _picks = 0;
-            _elapsed = _worstFrame = _pickMs = _bounceMs = _settleMs = 0f;
+            _elapsed = _worstFrame = _pickMs = _bounceMs = _settleMs = _releaseMs = _snapshotMs = 0f;
         }
 #endif
 
@@ -824,7 +818,7 @@ namespace GameLogic.GamePlay.CorePlay.View
             if (_boardReady && _hasSlotLayout && _round != null)
                 _root.UpdateSlotWarning(_round.Slots.Count);
             if (_boardReady && !_usingTool) GameManager.Instance.CacheManager.FlushIfDue();
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if SCRAP_PERF
             ReportPerformance();
 #endif
             if (!_boardReady || _waitingForIntro || _intro != null || !_hasSlotLayout || !_hasBinLayout ||
@@ -832,7 +826,7 @@ namespace GameLogic.GamePlay.CorePlay.View
                 GameModule.UI.HasWindow<UISetting>() || GameModule.UI.HasWindow<UIEnergy>() ||
                 GameModule.UI.HasWindow<UIGM>()) return;
             if (_round.State != ScrapRoundState.Playing) return;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if SCRAP_PERF
             if (_reportInput)
             {
                 _reportInput = false;
@@ -889,7 +883,7 @@ namespace GameLogic.GamePlay.CorePlay.View
 
         private void Collect(int index)
         {
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if SCRAP_PERF
             double start = Time.realtimeSinceStartupAsDouble;
 #endif
             if (_pieces[index].IsBox)
@@ -924,7 +918,13 @@ namespace GameLogic.GamePlay.CorePlay.View
             flying.BinRotation = Quaternion.Euler(0, 0, body.Angle);
             flying.BinScale = body.Scale;
             flying.BinOrder = flying.Renderer.sortingOrder;
+#if SCRAP_PERF
+            double releaseStart = Time.realtimeSinceStartupAsDouble;
+#endif
             ReleaseSupports(new[] { index }, false);
+#if SCRAP_PERF
+            _releaseMs = Mathf.Max(_releaseMs, (float)((Time.realtimeSinceStartupAsDouble - releaseStart) * 1000));
+#endif
 
             var sequence = DOTween.Sequence();
             _pickups.Add(sequence);
@@ -960,13 +960,19 @@ namespace GameLogic.GamePlay.CorePlay.View
                 MoveToSlot(_pieces[_round.Slots[i]], _root.SlotCenter(i), .15f);
 
             RecordRecycling(1, group != null);
+#if SCRAP_PERF
+            double snapshotStart = Time.realtimeSinceStartupAsDouble;
+#endif
             SaveBoard(defer: true);
+#if SCRAP_PERF
+            _snapshotMs = Mathf.Max(_snapshotMs, (float)((Time.realtimeSinceStartupAsDouble - snapshotStart) * 1000));
+#endif
             sequence.OnComplete(() =>
             {
                 _pickups.Remove(sequence);
                 FinishPickup();
             });
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if SCRAP_PERF
             _picks++;
             _pickMs = Mathf.Max(_pickMs, (float)((Time.realtimeSinceStartupAsDouble - start) * 1000));
 #endif
@@ -1114,71 +1120,22 @@ namespace GameLogic.GamePlay.CorePlay.View
 
         private void BounceUncoveredPieces(int removed)
         {
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if SCRAP_PERF
             double start = Time.realtimeSinceStartupAsDouble;
 #endif
             // 按补位终点预测露出面积，避免给马上又会被盖住的物件播放回弹。
-            var candidates = _bounceCandidates;
-            candidates.Clear();
-            var taken = _pieces[removed];
-            // 网格保留补位前的局部姿态。检查落点邻居时还要补上从别的格子滑入的物件。
-            _neighbors.Clear();
-            Gather(taken.CellBounds);
-            _uncovered.Clear();
-            foreach (int i in _neighbors)
-                if (i > removed && i < _round.OrdinaryCount && !_round.Pieces[i].Collected &&
-                    taken.CellBounds.Overlaps(_pieces[i].CellBounds)) _uncovered.Add(i);
-
-            foreach (int i in _uncovered)
+            int count = _bounceSearch.Find(removed, _gridScale, _movedPieces);
+            for (int i = 0; i < count; i++)
             {
-                var piece = _pieces[i];
-                int revealed = 0;
-                bool exposed = true;
-                _nearby.Clear();
-                _neighbors.Clear();
-                Gather(piece.RestBounds);
-                foreach (int moved in _movedPieces) _neighbors.Add(moved);
-                foreach (int j in _neighbors)
-                    if (j < i && !_round.Pieces[j].Collected && piece.RestBounds.Overlaps(_pieces[j].RestBounds))
-                        _nearby.Add(_pieces[j]);
-                var finalPose = _movedPieces.Contains(i) ? piece.LandingPose : piece.LocalPose;
-                var toTaken = taken.InversePose * piece.LocalPose;
-                foreach (Vector2 sample in piece.Shape.Samples)
-                {
-                    bool inside = taken.Shape.CoversSample(toTaken.MultiplyPoint3x4(sample));
-                    if (!inside && !exposed) continue;
-                    if (IsCoveredAtRest(finalPose.MultiplyPoint3x4(sample))) exposed = false;
-                    else if (inside) revealed++;
-                }
-                int samples = piece.Shape.Samples.Length;
-                if (revealed < 2 || revealed < samples * 0.10f) continue;
-                Vector2 size = piece.Shape.Sprite.bounds.size * piece.Transform.localScale.x;
-                candidates.Add((piece, revealed * size.x * size.y, exposed));
-            }
-            candidates.Sort((a, b) => b.area.CompareTo(a.area));
-            for (int i = 0; i < Mathf.Min(2, candidates.Count); i++)
-            {
-                var candidate = candidates[i];
-                if (candidate.piece.Settling != null)
-                    candidate.piece.BounceAfterSlide = true;
+                var piece = _pieces[_bounceSearch.IndexAt(i)];
+                if (piece.Settling != null)
+                    piece.BounceAfterSlide = true;
                 else
-                    PlayBounce(candidate.piece, candidate.exposed ? 0.06f : 0.03f, 0.02f + i * 0.025f);
+                    PlayBounce(piece, _bounceSearch.ExposedAt(i) ? 0.06f : 0.03f, 0.02f + i * 0.025f);
             }
-            _nearby.Clear();
-            candidates.Clear();
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if SCRAP_PERF
             _bounceMs = Mathf.Max(_bounceMs, (float)((Time.realtimeSinceStartupAsDouble - start) * 1000));
 #endif
-        }
-
-        private bool IsCoveredAtRest(Vector2 point)
-        {
-            foreach (var above in _nearby)
-            {
-                if (!above.RestBounds.Contains(point)) continue;
-                if (above.Shape.CoversSample(above.RestInverse.MultiplyPoint3x4(point))) return true;
-            }
-            return false;
         }
 
         private static void PlayBounce(PieceView piece, float amplitude, float delay)
@@ -1245,6 +1202,7 @@ namespace GameLogic.GamePlay.CorePlay.View
         private async UniTask PreparePileAsync(ScrapRound round, bool arrange, double until)
         {
             var bodies = new SupportBody[_pieces.Count];
+            _bounceSearch = new BounceSearch(bodies.Length, round.OrdinaryCount, _cells);
             using (EntryPerf.Sample(EntryPerf.Stage.PrepareBodies))
             {
                 for (int i = 0; i < bodies.Length; i++)
@@ -1259,6 +1217,9 @@ namespace GameLogic.GamePlay.CorePlay.View
                         Position = model.Collected ? view.BinPosition : tr.localPosition,
                         Scale = model.Collected ? view.BinScale : tr.localScale.x
                     };
+                    view.Body = body;
+                    view.BounceSprite = view.Shape.Sprite;
+                    _bounceSearch.Pieces[i] = view;
                     body.Rotate(model.Collected ? view.BinRotation.eulerAngles.z : tr.localEulerAngles.z);
                 }
                 _pile = new ScrapPile(bodies, _round.OrdinaryCount, _layouts, _root);
@@ -1274,7 +1235,7 @@ namespace GameLogic.GamePlay.CorePlay.View
             {
                 if (Time.realtimeSinceStartupAsDouble >= until)
                 {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if SCRAP_PERF
                     EntryPerf.PileYields++;
 #endif
                     double waitStart = Time.realtimeSinceStartupAsDouble;
@@ -1509,7 +1470,7 @@ namespace GameLogic.GamePlay.CorePlay.View
             if (_smallPositions.Count == 1 && _largePositions.Count == 1)
                 (_smallPositions[0], _largePositions[0]) = (_largePositions[0], _smallPositions[0]);
 
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if SCRAP_PERF
             double start = Time.realtimeSinceStartupAsDouble;
             int firstFrame = Time.frameCount;
 #endif
@@ -1538,7 +1499,7 @@ namespace GameLogic.GamePlay.CorePlay.View
                 until = Time.realtimeSinceStartupAsDouble + .002;
             }
             _animation = DOTween.Sequence();
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if SCRAP_PERF
             Log.Info($"[ScrapPerf] shuffleCount={_moves.Count} layoutWallMs={(Time.realtimeSinceStartupAsDouble-start)*1000:F1} yields={Time.frameCount-firstFrame}");
 #endif
             _animation.Append(DOVirtual.Float(0, 1, .36f, ApplyShuffle).SetEase(Ease.InOutSine));
@@ -1745,7 +1706,7 @@ namespace GameLogic.GamePlay.CorePlay.View
         private void PlayBoardIntro()
         {
             _waitingForIntro = false;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if SCRAP_PERF
             _reportInput = true;
             EntryPerf.IntroStarted();
 #endif
@@ -1840,7 +1801,7 @@ namespace GameLogic.GamePlay.CorePlay.View
             }).SetEase(Ease.Linear).OnComplete(() =>
             {
                 _intro = null;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if SCRAP_PERF
                 EntryPerf.IntroEnded();
 #endif
                 RefreshBoxHints();
@@ -1866,6 +1827,7 @@ namespace GameLogic.GamePlay.CorePlay.View
             _animation = null;
             _round = null;
             _pile = null;
+            _bounceSearch = null;
             _snapshot = null;
             _boardReady = false;
             _layoutDirty = false;
@@ -1884,6 +1846,8 @@ namespace GameLogic.GamePlay.CorePlay.View
                     item.Transform.SetParent(_root.ScrapContent, false);
                     item.Renderer.enabled = item.Shadow.enabled = false;
                     item.Covered.Clear();
+                    item.Body = null;
+                    item.BounceSprite = null;
                     _pool.Push(item);
                     continue;
                 }

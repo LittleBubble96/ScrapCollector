@@ -35,12 +35,133 @@ namespace GameMath
         private readonly int _bottom;
         private readonly int[] _heads, _next;
 
-        public ScrapSupport(SupportBody[] items, int layers)
+        private readonly HashSet<int> _changed = new HashSet<int>();
+        private readonly (Rect area, float scale)[] _layers;
+
+        public ScrapSupport(SupportBody[] items, (Rect area, float scale)[] layers)
         {
             _items = items;
-            _bottom = layers - 1;
-            _heads = new int[layers];
+            _layers = layers;
+            _bottom = layers.Length - 1;
+            _heads = new int[layers.Length];
             _next = new int[items.Length];
+        }
+
+        public Vector2 Clamp(SupportBody item, Vector2 point)
+        {
+            var area = _layers[item.Depth].area;
+            float margin = item.Side * (item.Large ? .708f : .44f);
+            var limit = Vector2.Max(Vector2.zero, area.size * .5f - Vector2.one * margin);
+            return Vector2.Max(area.center - limit, Vector2.Min(point, area.center + limit));
+        }
+
+        public void Lower(SupportBody item)
+        {
+            float factor = _layers[item.Depth].scale;
+            item.Depth++;
+            item.Scale *= _layers[item.Depth].scale / factor;
+        }
+
+        // 只沿原支撑链传播；同一批移走的物件先一起标记，避免重复计算或重复播放。
+        public void Release(IReadOnlyList<int> removed, List<int> moving, int ordinary,
+            float stable, float drop, float min, float maxTurn, float maxShift)
+        {
+            moving.Clear();
+            _changed.Clear();
+            foreach (int index in removed)
+            {
+                _items[index].Active = false;
+                _items[index].PreviousPosition = _items[index].Position;
+                _items[index].Wave = -1;
+                _changed.Add(index);
+            }
+            for (int i = ordinary - 1; i >= 0; i--)
+            {
+                var item = _items[i];
+                if (!item.Active) continue;
+                int wave = -1;
+                Vector2 gap = Vector2.zero;
+                int lost = 0;
+                foreach (int j in item.Supports)
+                {
+                    if (!_changed.Contains(j)) continue;
+                    wave = Mathf.Max(wave, _items[j].Wave + 1);
+                    gap += _items[j].PreviousPosition;
+                    lost++;
+                }
+                if (lost == 0) continue;
+                float previous = item.Coverage;
+                float support = Measure(i, true);
+                if (support >= stable) continue;
+                // 下层小幅转动可能只改变一两个采样点，不放大为整条链的晃动。
+                if (support >= drop && previous - support < .045f) continue;
+
+                item.Wave = wave;
+                item.Dropped = support < drop;
+                string name = item.Name;
+                bool rolling = name.StartsWith("can-") || name.StartsWith("glass-") || name == "pet";
+                float weight = item.Large ? .5f : rolling ? 1f : .75f;
+                var start = item.Position;
+                item.PreviousPosition = start;
+                float oldAngle = item.Angle;
+                Vector2 direction = gap / lost - start;
+                float amount = support >= min ? .15f : 1f;
+                float turn = Mathf.Sign(direction.x) * maxTurn * weight * Random.Range(.35f, 1f);
+                item.Rotate(oldAngle - turn * (amount < 1f ? .5f : 1f));
+                Vector2 shift = Vector2.ClampMagnitude(direction * .25f, item.Side * maxShift * weight * amount);
+                if (item.Dropped)
+                {
+                    // 不映射到区域中心。只在超出新层范围时，额外收回到最近的合法边界。
+                    do
+                    {
+                        Lower(item);
+                        item.Position = Clamp(item, start + shift);
+                    } while (Measure(i) < drop);
+                }
+                else
+                {
+                    item.Position = Clamp(item, start + shift);
+                    float after = Measure(i);
+                    if (after < drop || after < support - .04f)
+                    {
+                        item.Position = start;
+                        item.Rotate(oldAngle);
+                        continue;
+                    }
+                }
+                Measure(i, true);
+                moving.Add(i);
+                _changed.Add(i);
+            }
+        }
+
+        // Only the current item can move during a placement search. Reuse the
+        // depth lists across all trials, including trials on lower layers.
+        public void PreparePlacement(int index)
+        {
+            for (int d = 0; d < _heads.Length; d++) _heads[d] = -1;
+            for (int j = _items.Length - 1; j > index; j--)
+            {
+                var other = _items[j];
+                if (!other.Active) continue;
+                _next[j] = _heads[other.Depth];
+                _heads[other.Depth] = j;
+            }
+        }
+
+        public float PlacementCoverage(int index) => SampleCoverage(index, false, true);
+
+        public float Crowding(int index, int ordinary)
+        {
+            var item = _items[index];
+            float penalty = 0;
+            for (int j = _heads[item.Depth]; (uint)j < (uint)ordinary; j = _next[j])
+            {
+                var other = _items[j];
+                float spacing = .39f * (item.Side + other.Side);
+                penalty += Mathf.Max(0, 1f - (item.Position - other.Position).sqrMagnitude / (spacing * spacing));
+            }
+            return penalty;
         }
 
         // Stable layouts only. Insert from back to front to preserve the original j > i order.

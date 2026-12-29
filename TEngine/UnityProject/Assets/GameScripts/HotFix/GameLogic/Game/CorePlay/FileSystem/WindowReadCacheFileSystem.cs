@@ -1,5 +1,4 @@
 using System.IO;
-using TEngine;
 using UnityEngine;
 
 namespace GameLogic
@@ -22,7 +21,6 @@ namespace GameLogic
         {
             string filePath = GetSaveFilePath();
             File.WriteAllText(filePath, cacheJson);
-            Log.Info($"[GameCache] 缓存已保存: {filePath}");
         }
 
         /// <summary>获取存档文件路径</summary>

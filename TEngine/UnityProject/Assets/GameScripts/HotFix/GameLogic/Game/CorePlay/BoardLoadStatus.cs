@@ -7,7 +7,11 @@ namespace GameLogic
     // 手机 Release 也可查看，独立于 Profiler 和日志开关。各段统计实际经过时间。
     internal sealed class BoardLoadStatus
     {
+#if SCRAP_PERF
         internal static readonly bool Enabled = true;
+#else
+        internal static readonly bool Enabled = false;
+#endif
         internal enum Step { Setup, Masks, Sprites, Build, Items, Boxes, Restore, Support, Overlap, Save, Layout, Intro, Ready }
 
         private static readonly string[] Labels =
@@ -29,6 +33,7 @@ namespace GameLogic
 
         internal void RecordWait(double start)
         {
+            if (!Active) return;
             _waitSeconds += Time.realtimeSinceStartupAsDouble - start;
             _yields++;
         }
@@ -40,6 +45,7 @@ namespace GameLogic
 
         internal void Begin(double start)
         {
+            if (!Enabled) return;
             _rows.Clear();
             LineCount = 2;
             _start = _since = start;

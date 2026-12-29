@@ -171,12 +171,14 @@ namespace GameLogic
                 RefreshLayout();
             using (EntryPerf.Sample(EntryPerf.Stage.Hud))
                 RefreshScrapHud();
+            // Layout recovery must also run without the optional timing overlay.
+            _nextLayoutRetry = _scrapRound?.State == ScrapRoundState.Playing
+                ? Time.realtimeSinceStartupAsDouble + .5 : 0;
             var status = GameManager.Instance.CurrentView?.ScrapView?.LoadStatus;
             if (status != null && status.Active && _scrapRound?.State == ScrapRoundState.Playing)
             {
                 _loading = status;
                 _loading.Changed = DrawPreparation;
-                _nextLayoutRetry = Time.realtimeSinceStartupAsDouble + .5;
                 DrawPreparation();
             }
         }
@@ -221,6 +223,7 @@ namespace GameLogic
         {
             if (_loading != null)
                 UpdatePreparation();
+            if (_nextLayoutRetry > 0) RetryPendingLayout();
             if (_layoutScreen.x != Screen.width || _layoutScreen.y != Screen.height || _panelSize != ((RectTransform)_header.parent).rect.size)
                 RefreshLayout();
             if (_isShowingTip)
@@ -277,11 +280,18 @@ namespace GameLogic
             double now = Time.realtimeSinceStartupAsDouble;
             if (now >= _nextLabelUpdate)
                 DrawPreparation();
+        }
+
+        private void RetryPendingLayout()
+        {
+            double now = Time.realtimeSinceStartupAsDouble;
             if (now < _nextLayoutRetry)
                 return;
             _nextLayoutRetry = now + .25;
             if (GameManager.Instance.CurrentView?.ScrapView?.NeedsLayout == true)
                 RefreshLayout();
+            else
+                _nextLayoutRetry = 0;
         }
 
         private void HidePreparation()
@@ -314,6 +324,7 @@ namespace GameLogic
         {
             _reviving = false;
             _scrapRound = null;
+            _nextLayoutRetry = 0;
             HidePreparation();
             HideResultTip();
             base.OnClose();

@@ -280,7 +280,7 @@ namespace GameLogic
             }
         }
 
-        [System.Diagnostics.Conditional("UNITY_EDITOR")]
+        [System.Diagnostics.Conditional("SCRAP_PERF")]
         private void DebugLog(string msg)
         {
             Log.Info($"[CorePlayPropWidget] {msg}");
