@@ -1,0 +1,65 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>回收站与文物馆 · 拖动画面漫游</title><style>body{margin:0;background:#231914}canvas{display:block;margin:auto;height:min(100vh,177.77778vw);width:auto;touch-action:none;cursor:pointer}</style><canvas width="900" height="1600"></canvas><script>
+const c=document.querySelector('canvas'),g=c.getContext('2d'),imgs={}
+function pic(name,x,y,w,h=w){let im=imgs[name],s=Math.min(w/im.width,h/im.height);g.drawImage(im,x-im.width*s/2,y-im.height*s/2,im.width*s,im.height*s)}
+function text(str,x,y,sz,col='#6b3518',align='center',weight=800){g.textAlign=align;g.textBaseline='middle';g.fillStyle=col;g.font=weight+' '+sz+'px Microsoft YaHei, sans-serif';g.fillText(str,x,y+2)}
+function rect(x,y,w,h,r,col){g.fillStyle=col;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}
+function nine(n,x,y,w,h){let im=imgs[n],X=[0,38,im.width-38,im.width],Y=[0,40,im.height-40,im.height],u=[0,38,w-38,w],v=[0,40,h-40,h];for(let i=0;i<3;i++)for(let j=0;j<3;j++)g.drawImage(im,X[i],Y[j],X[i+1]-X[i],Y[j+1]-Y[j],x-w/2+u[i],y-h/2+v[j],u[i+1]-u[i],v[j+1]-v[j])}
+
+function sprite(x,y,w,h,X,Y,W,H,flip=false){
+g.save();g.translate(X,Y);if(flip)g.scale(-1,1);g.drawImage(imgs.sprites,x,y,w,h,-W/2,-H,W,H);g.restore()}
+function shade(x,y,w,h){g.save();g.translate(x,y);g.scale(w,h);let a=g.createRadialGradient(0,0,0,0,0,1);a.addColorStop(0,'#240909ba');a.addColorStop(1,'#2b0f0200');g.fillStyle=a;g.fillRect(-1,-1,2,2);g.restore()}
+function sign(x,y,r){shade(x,y-8,120,22);sprite(39,646,551,606,x,y,248,273,r);text(r?'回收站':'文物馆',x+(r?-15:15),y-165,40,'#682708')}
+function home(){
+let im=imgs.home;g.drawImage(im,0,0,1254,47,-130,0,1160,206);g.drawImage(im,-130,200,1160,1160);g.drawImage(im,0,1207,1254,47,-130,1360,1160,65)
+;['vase','bear','radio','clock','rabbit','camera','cat','fan','plate'].forEach((n,i)=>pic(n,376+i%3*100,865+Math.floor(i/3)*56,62,54))
+sign(135,1136,false);nine('collection-action',450,1248,440,140);text('开始接单',450,1239,58,'#70310d')}
+function poly(points,col){g.fillStyle=col;g.beginPath();for(let [x,y] of points)g.lineTo(x,y);g.closePath();g.fill()}
+function museum(cam){
+const F=1110,V=482,E=3.96,B=17-cam,L=3.6,H=7.2,wall=imgs.wall
+let half=F*L/B,top=V+(E-H)*F/B,bottom=V+E*F/B
+g.fillStyle='#723c20';g.fillRect(0,0,900,1450)
+g.drawImage(wall,629,1,623,624,450-half,top,half*2,bottom-top)
+for(let y=0;y<1420;y++){
+if(y>=top&&y<=bottom)continue
+let floor=y>V,z=F*(floor?E:H-E)/Math.abs(y-V),w=L*F/z
+g.drawImage(wall,floor?2:629,629+((cam+z)/7.2%1)*617,622,3,450-w-1,y,w*2+2,1.1)}
+for(let i=Math.floor(half);i<451;i++){
+let z=L*F/i,h=H*i/L,t=V+(E-H)*i/L,u=2+((B-z+5.6)%5.6)/5.6*617
+g.drawImage(wall,u,2,3,621,449-i,t,1.2,h)
+g.drawImage(wall,u,2,3,621,450+i,t,1.2,h)}
+let grad=g.createLinearGradient(0,0,0,1400);for(let [p,a] of [[0,.48],[.28,.04],[.5,.01],[1,.3]])grad.addColorStop(p,'rgba(56,17,6,'+a+')');g.fillStyle=grad;g.fillRect(0,0,900,1420)
+function rug(w,col){let a=w*F/B,b=w*(1420-V)/E;poly([[450-a,bottom],[450+a,bottom],[450+b,1420],[450-b,1420]],col)}
+rug(1.09,'#70271b');rug(1.06,'#e6a247');rug(1.01,'#8b2922');rug(.965,'#e5a553');rug(.95,'#af3426')
+for(let z=16;z>cam+4.5;z-=.64){let s=F/(z-cam),y=V+E*s;for(let i of [-1,1]){let x=450+i*.86*s;poly([[x,y-.043*s],[x+.052*s,y],[x,y+.043*s],[x-.052*s,y]],'#eeae54')}}
+for(let z of [12.7,8.4,4.1]){if(z-cam<3)continue;let s=F/(z-cam),y=V+(E-H)*s;sprite(851,639,235,607,450,y+1.45*s,.56*s,1.45*s)}
+let a=F/(15.65-cam),y=V+E*a
+shade(450,y,1.8*a,.23*a);sprite(688,262,502,351,450,y,2.44*a,1.69*a);pic('temple',450,y-2.45*a,2.23*a,2.23*a);text('黄金祈福钟',450,y-.71*a,a*.254)
+let cases=[['vase','蓝花陶瓶','gramophone','金喇叭留声机'],['opera','丹红脸谱','clock','红木挂钟'],['plate','青鱼瓷盘','cat','黄金招财猫']]
+for(let j=2;j>=0;j--){
+let s=F/(6.2+4.12*j-cam),y=V+E*s,w=1.67*s,h=2.45*s
+for(let side of [-1,1]){
+let i=side+1,x=450+side*1.61*s
+shade(x,y-.02*s,w*.73,s*.19)
+sprite(107,0,430,618,x,y,w,h)
+shade(x,y-h*.438,w*.36,h*.03)
+pic(cases[j][i],x,y-h*.627,w*.68,h*.37)
+let name=cases[j][i+1];text(name,x,y-h*.218,Math.min(.105,.54/name.length)*w,'#57290d')}}
+g.save();g.translate(780,1381);g.scale(.72,.72);sign(0,0,true);g.restore()
+let forward=cam<2;rect(278,1232,344,92,46,'#481c11b8');text(forward?'上滑前进':'下滑后退',478,1274,39,'#ffedc2')
+g.save();g.translate(346,1278);g.scale(1,forward?1:-1);for(let y of [-8,7])poly([[-17,y+5],[0,y-8],[17,y+5],[17,y+13],[0,y],[ -17,y+13]],'#ffdc79');g.restore()
+for(let i=0;i<2;i++)rect(412+46*i,1344,30,10,5,i===Number(!forward)?'#ffe09a':'#5e251c')
+}
+function ui(){
+pic('clay-settings',68,72,95)
+for(let i=0;i<2;i++){let x=130+i*245;rect(x,38,203,68,34,'#e1ab60');rect(x,37,203,64,32,'#fbe3b6');pic(i?'clay-coin':'clay-energy',x+19,71,78);text(i?'450':'3/5',x+108,72,38);pic('clay-plus',x+195,71,59)}
+
+let N=1391;rect(0,N-5,900,214,0,'#d59d63');rect(0,N,900,209,0,'#ffe6c4')
+;['首页','任务','仓库','图鉴','商店'].forEach((s,i)=>{let x=i?180+i*160:130;if(i)rect(98+i*160,N+37,3,112,1.5,'#edc698');pic(['nav-cottage','nav-task','nav-warehouse','nav-book','nav-bag'][i],x,N+(i?83:58),i?109:156,i?95:140);text(s,x,N+156,i?36:43,i?'#94512b':'#69340d')})}
+let p=Number(location.hash.slice(1))||0,busy=false
+function render(v){g.imageSmoothingQuality='high';if(v<1){g.save();g.translate(v*900,0);home();g.restore()}if(v>0){g.save();g.translate(Math.min(0,v-1)*900,0);museum(Math.max(0,v-1)*4.12);g.restore()}ui()}
+function go(to){if(busy||to===p||to<0||to>2)return;busy=true;let t=performance.now();function frame(now){let f=Math.min(1,(now-t)/(p*to?930:520));render(p+(to-p)*(.5-.5*Math.cos(f*Math.PI)));if(f<1)requestAnimationFrame(frame);else{p=to;busy=false}}requestAnimationFrame(frame)}
+let start;c.onpointerdown=e=>{start=e;c.setPointerCapture(e.pointerId)}
+c.onpointerup=e=>{if(!start)return;let dx=e.clientX-start.clientX,dy=e.clientY-start.clientY,x=e.offsetX*900/c.clientWidth,y=e.offsetY*1600/c.clientHeight;start=null;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy))go(dx>0?(p||1):0);else if(Math.abs(dy)>35&&p)go(Math.max(1,p+(dy<0?1:-1)));else if(!p&&x<300&&y>620&&y<990)go(1);else if(p&&((x>610&&y>1040)||(x<250&&y>1390)))go(0);else if(p&&y<1390)go(3-p)}
+c.onwheel=e=>{if(p)go(Math.max(1,p+Math.sign(e.deltaY)))}
+Promise.all('home wall sprites clay-settings clay-coin clay-energy clay-plus collection-action nav-cottage nav-task nav-warehouse nav-book nav-bag vase bear radio clock rabbit camera cat fan plate temple opera gramophone'.split(' ').map(n=>{let i=imgs[n]=new Image;i.src=n+(n==='home'?'.jpg':'.png');return i.decode()})).then(()=>render(p))
+</script>

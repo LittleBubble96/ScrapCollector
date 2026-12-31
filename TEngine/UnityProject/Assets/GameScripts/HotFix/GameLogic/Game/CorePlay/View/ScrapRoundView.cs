@@ -82,6 +82,7 @@ namespace GameLogic.GamePlay.CorePlay.View
         private bool Animating => _animation != null || _pickups.Count != 0;
         private AssetHandle _burstHandle;
         private ParticleSystem[] _burstSystems = System.Array.Empty<ParticleSystem>();
+        private const float SmallPieceScale = 1.12f;
         private const float SlotArrival = 0.24f;
 
         public void Initialize(GameViewRoot root)
@@ -256,6 +257,7 @@ namespace GameLogic.GamePlay.CorePlay.View
                         point += Random.insideUnitCircle * Mathf.Min(step.x, step.y) * 0.32f;
                         float ratio = percent * .01f * Random.Range(.95f, 1.05f);
                         if (percent > 100) ratio = Mathf.Clamp(ratio, 1.5f, 2.8f);
+                        else ratio *= SmallPieceScale;
                         float side = Mathf.Min(size * ratio * layout.scale, area.x * .5f);
                         CreatePiece(piece.ElementId, point, side, layout.area, 10 + 2 * (round.Pieces.Count - i), percent > 100);
                     } while (next < round.OrdinaryCount && (direct || Time.realtimeSinceStartupAsDouble < until));
@@ -393,7 +395,7 @@ namespace GameLogic.GamePlay.CorePlay.View
         }
 
         private readonly Stack<PieceView> _pool = new Stack<PieceView>();
-        private static readonly Color ShadowTint = new Color(.13f, .07f, .04f, .14f);
+        private static readonly Color ShadowTint = new Color(.13f, .07f, .04f, .28f);
         private bool _warming;
 
         internal async UniTask WarmAsync()

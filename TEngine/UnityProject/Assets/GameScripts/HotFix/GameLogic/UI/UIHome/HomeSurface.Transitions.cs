@@ -119,7 +119,7 @@ namespace GameLogic
             if (Time.unscaledTime < _nextAccent || _modal.gameObject.activeSelf ||
                 _selectedSlot || _watching || _delivery != null || GameModule.UI.HasWindow<UIEnergy>() ||
                 GameModule.UI.HasWindow<UISetting>()) return;
-            _nextAccent = Time.unscaledTime + 3.8f;
+            _nextAccent = Time.unscaledTime + (_active == 4 ? 5.5f : 3.8f);
             _ambient.Stop();
             if (_active == 0)
             {

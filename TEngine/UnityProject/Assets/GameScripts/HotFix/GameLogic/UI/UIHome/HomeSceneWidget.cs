@@ -42,9 +42,16 @@ namespace GameLogic
                 return;
             }
 
-            if (row.Motion == "none")
+            bool ruby = row.Primary && row.CollectibleId == 30 && row.Motion == "none";
+            if (row.Motion == "none" && !ruby)
                 return;
             Image light = null;
+            if (ruby)
+            {
+                float size = row.W * .46f;
+                light = Pic(group, "RubyGlint", "detail-rays", row.W * .64f, row.H * .23f,
+                    size, size, false, "FFFAD000");
+            }
             if (row.Motion == "glow")
             {
                 light = Pic(group, "LampGlow", "detail-rays", row.W * .5f, row.H * .6f, row.W * 1.4f, row.W * 1.4f, false, "FFE182");
@@ -62,6 +69,12 @@ namespace GameLogic
             {
                 if (!group.gameObject.activeSelf)
                     continue;
+                if (glow && row.Motion == "none")
+                {
+                    float pulse = Mathf.Max(0, 1 - Mathf.Abs(time % 5.3f - .46f) / .46f);
+                    glow.color = new Color(1, .96f, .74f, pulse * pulse * .92f);
+                    continue;
+                }
                 float wave = Mathf.Sin(time * row.Speed * 2 * Mathf.PI + row.Id * 1.37f) * row.Amplitude;
                 if (glow)
                 {
@@ -159,6 +172,10 @@ namespace GameLogic
             image.raycastTarget = false;
             image.preserveAspect = true;
             image.enabled = false;
+            // Deform the quad before Shadow duplicates its triangles.
+            if (!preview && row.Primary && row.Motion == "none" &&
+                (row.CollectibleId == 13 || row.CollectibleId == 27))
+                Component<HomeDecorMotion>(rect).IsFlag = row.CollectibleId == 13;
             var shadow = Component<Shadow>(rect);
             shadow.effectColor = new Color(.21f, .07f, .01f, .26f);
             shadow.effectDistance = new Vector2(1, -4);
@@ -198,6 +215,67 @@ namespace GameLogic
             {
                 if (!sprite && _displaySlots.TryGetValue(group, out var current) && current == slot)
                     _displaySlots.Remove(group);
+            }
+        }
+    }
+
+    // Normalized regions of the existing three carp and cat variants.
+    internal sealed class HomeDecorMotion : BaseMeshEffect
+    {
+        internal bool IsFlag;
+        private float _phase;
+        private int _frame = -1;
+
+        private void Update()
+        {
+            if (!graphic.isActiveAndEnabled) return;
+            int frame = Mathf.FloorToInt(Time.unscaledTime * 24);
+            if (frame == _frame) return;
+            _frame = frame;
+            float time = frame / 24f;
+            float t = time % 5.6f;
+            // Two short beckons. No mesh rebuilds during the rest.
+            float next = IsFlag ? time * 3.2f : t < 1.2f ? .5f - .5f * Mathf.Cos(t * Mathf.PI / .3f) : 0;
+            if (_phase == next) return;
+            _phase = next;
+            graphic.SetVerticesDirty();
+        }
+
+        public override void ModifyMesh(VertexHelper mesh)
+        {
+            if (!IsActive() || mesh.currentVertCount != 4 || _phase == 0) return;
+            UIVertex min = default, max = default;
+            mesh.PopulateUIVertex(ref min, 0);
+            mesh.PopulateUIVertex(ref max, 2);
+            var span = max.position - min.position;
+            var uv = max.uv0 - min.uv0;
+            mesh.Clear();
+            int cols = IsFlag ? 8 : 10;
+            int rows = IsFlag ? 5 : 8;
+            for (int y = 0; y <= rows; ++y)
+            for (int x = 0; x <= cols; ++x)
+            {
+                float u = (float)x / cols, v = (float)y / rows;
+                var vertex = min;
+                vertex.uv0 = min.uv0 + new Vector4(uv.x * u, uv.y * v, 0, 0);
+                float offset;
+                if (IsFlag)
+                {
+                    float tail = Mathf.InverseLerp(.25f, 1, u);
+                    offset = .034f * tail * tail * Mathf.Sin(_phase - u * 5 + v * 2);
+                }
+                else
+                {
+                    float paw = Mathf.InverseLerp(.78f, .9f, u) *
+                        Mathf.Clamp01(1 - Mathf.Abs(v - .625f) / .32f);
+                    offset = -.062f * paw * _phase;
+                }
+                vertex.position = min.position + new Vector3(span.x * u, span.y * (v + offset), 0);
+                mesh.AddVert(vertex);
+                if (x == 0 || y == 0) continue;
+                int i = mesh.currentVertCount - 1;
+                mesh.AddTriangle(i - cols - 2, i - 1, i);
+                mesh.AddTriangle(i - cols - 2, i, i - cols - 1);
             }
         }
     }

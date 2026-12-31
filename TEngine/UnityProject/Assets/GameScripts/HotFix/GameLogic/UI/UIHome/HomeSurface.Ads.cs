@@ -100,10 +100,28 @@ namespace GameLogic
         {
             _shop = CreateWidget<HomeShopWidget>(_shopRoot.gameObject, false);
             _shop.Buy = BuyEnergy;
+            _shop.WatchCoins = WatchShopCoins;
             _shop.WatchEnergy = () => WatchEnergy().Forget();
             _shop.WatchBox = WatchShopBox;
             for (int i = 0; i < shopKeys.Length; i++)
                 _shop.SetIcon(i, GetBoxSprite(Offer(shopKeys[i]).BoxId));
+        }
+
+        private void WatchShopCoins()
+        {
+            var ad = Offer("shop_coins");
+            bool granted = false;
+            WatchOffer(ad, () => _active == 4, () =>
+            {
+                granted = Grant((Gift.Coins, ad.Amount), 1);
+            }, () =>
+            {
+                DrawShop();
+                if (!granted) return;
+                GameFeedback.Coins();
+                FlyGift(Gift.Coins, 7, _shop.CoinOrigin);
+                Notify(Format(K.recycle_award, L(K.recycle_coins), ad.Amount));
+            }).Forget();
         }
 
         private void WatchShopBox(int index)
@@ -176,6 +194,8 @@ namespace GameLogic
         {
             Daily.ResetIfNeeded(DateTime.Now);
             _shop.SetTitle(L(K.recycle_shop), L(K.ad_midnight));
+            var coins = Offer("shop_coins");
+            _shop.RenderCoins($"{L(K.recycle_coins)} ×{coins.Amount}", Daily.Remaining(coins));
             DrawEnergyProduct();
             for (int i = 0; i < shopKeys.Length; i++)
             {

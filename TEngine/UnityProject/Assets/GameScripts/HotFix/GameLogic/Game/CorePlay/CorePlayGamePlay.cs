@@ -32,7 +32,7 @@ namespace GameLogic.GamePlay.CorePlay
             if (!resume)
             {
                 using (EntryPerf.Sample(EntryPerf.Stage.RollBoxes))
-                    round.RollContainers(spec, tables);
+                    round.RollContainers(spec, tables, archive);
                 // 贴图异步加载前先锁定本单掉落。
                 using (EntryPerf.Sample(EntryPerf.Stage.Snapshot))
                     archive.board = round.Snapshot(null);

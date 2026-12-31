@@ -281,6 +281,18 @@ namespace GameLogic
             SpaceRows();
         }
 
+        private RectTransform ProgressStrip(RectTransform parent, string name, float left, float y,
+            float width, float height, string tint)
+        {
+            // 先给九宫格留足上下边距，再等比缩回设计尺寸。位置使用父节点坐标。
+            const float scale = .25f;
+            var strip = Pic(parent, name, "daily-paper", left + width * .5f, y,
+                width / scale, height / scale, true, tint).rectTransform;
+            strip.localScale = Vector3.one * scale;
+            strip.gameObject.SetActive(width > 0);
+            return strip;
+        }
+
         private void DrawDaily(RectTransform p)
         {
             int done = Daily.Completed;
@@ -289,12 +301,16 @@ namespace GameLogic
             const int total = DailyProgress.FinalReward;
             const float start = 52, step = 127;
             float end = start + total * step;
-            Pic(progress, "Track", "daily-paper", (start + end) / 2, 123, end - start, 17, true, "D6BA90");
-            _taskFill = Pic(progress, "Fill", "daily-paper", start + done * step / 2, 123, done * step, 17, true, "77B938").rectTransform;
-            _taskFill.gameObject.SetActive(done > 0);
+            ProgressStrip(progress, "Track", start, 123, end - start, 17, "D6BA90");
+            _taskFill = ProgressStrip(progress, "Fill", start, 123, done * step, 17, "77B938");
             for (int i = 1; i < total; i++)
-                Pic(progress, "Mark" + i, i <= done ? "daily-tick" : "daily-paper", start + i * step, 123, 42, 42, false, i <= done ? "FFFFFF" : "F2D4AD");
+            {
+                bool complete = i <= done;
+                Pic(progress, "Mark" + i, complete ? "daily-tick" : "clay-stat",
+                    start + i * step, 123, 42, 42, !complete, complete ? "FFFFFF" : "F2D4AD");
+            }
             bool finalTaken = Daily.Taken(total);
+            _taskPanel.SetClaimed(total, finalTaken);
             _prizeReady = done == total && !finalTaken;
             Pic(progress, "Halo", "daily-paper", end, 95, 166, 141, true, "FFE593").gameObject.SetActive(_prizeReady);
             _prizeBox = Pic(progress, "Safe", "safe-small", end, 99, 145, 133, false, done == total ? "FFFFFF" : "A6B1B7").rectTransform;
@@ -311,6 +327,7 @@ namespace GameLogic
             {
                 int value = Daily.Progress(i), goal = DailyProgress.Goals[i];
                 bool taken = Daily.Taken(i), ready = Daily.Ready(i);
+                _taskPanel.SetClaimed(i, taken);
                 var row = _missionRows[i] = Pic(p, "Mission" + i, "daily-paper", 450, 657 + 147 * i, 786, 132, true, "FCE7C0").rectTransform;
                 if (i == 1)
                 {
@@ -321,12 +338,9 @@ namespace GameLogic
                 else
                     Pic(row, "Icon", _taskIcons[i], 68, 66, 105, 103);
                 Local(row, "Name", L(objectives[i]), 267, 40, 295, 34);
-                var track = Pic(row, "Track", "daily-paper", 225, 90, 192, 18, true, "D8BB91");
-                track.pixelsPerUnitMultiplier = 2.8f;
+                ProgressStrip(row, "Track", 129, 90, 192, 18, "D8BB91");
                 float w = 192f * value / goal;
-                var fill = Pic(row, "Fill", "daily-paper", 129 + w / 2, 90, w, 18, true, "82C539");
-                fill.pixelsPerUnitMultiplier = 2.8f;
-                fill.gameObject.SetActive(value > 0);
+                ProgressStrip(row, "Fill", 129, 90, w, 18, "82C539");
                 Local(row, "Count", value + "/" + goal, 381, 90, 114, 28);
                 _rewardOrigins[i] = Pic(row, "Reward", Icon(rewards[i].kind), 476, 66, 62, 61).rectTransform;
                 Local(row, "Amount", "×" + rewards[i].count, 554, 66, 98, 32);
@@ -391,13 +405,16 @@ namespace GameLogic
                 _signTicks[i].gameObject.SetActive(i < marked);
             }
 
-            var normal = _signNormal = Pic(p, "Normal", "clay-green", 250, 1265, 367, 105, true).rectTransform;
-            Local(normal, "Label", L(Daily.CanSign ? K.recycle_claim : K.recycle_got), 183, 49, 312, 43);
+            bool canSign = Daily.CanSign;
+            _taskPanel.SetCanSign(canSign);
+            var normal = _signNormal = Pic(p, "Normal", canSign ? "clay-green" : "daily-paper", 250, 1265, 367, 105, true,
+                canSign ? "FFFFFF" : "CFC6B6").rectTransform;
+            Local(normal, "Label", L(canSign ? K.recycle_claim : K.recycle_got), 183, 49, 312, 43);
             var ad = _signDouble = Pic(p, "Double", "collection-action", 649, 1265, 370, 105, true).rectTransform;
             Pic(ad, "Video", "clay-video", 69, 50, 66, 58);
             Local(ad, "Label", L(K.recycle_double), 226, 49, 230, 41);
-            ad.gameObject.SetActive(Daily.CanSign);
-            if (!Daily.CanSign)
+            ad.gameObject.SetActive(canSign);
+            if (!canSign)
                 Place(normal, 450, 1265, 367, 105);
         }
 

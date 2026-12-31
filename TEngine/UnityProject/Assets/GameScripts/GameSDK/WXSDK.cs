@@ -143,7 +143,7 @@ namespace GameSDK
         private const string PlayerPrefsOpenIdKey = "WX_openid";
 
         private const string GameCenterOpenLink =
-            "-SSEykJvFV3pORt5kTNpS-gRdTx2iixOqRRPWz1BBnl69Ttni0ZLetaZXdSifeYATwC6iKRakfy-6prIB-gkjUfjCAtcHiTCxM1bcnJbYR0-ySyYid8eeaXsY-nGOaapr01q8G1TZQMpj0HxwhGL1mQuWkh3AVgpBr3iLWw6rvKmYoovB9BGVAoipFp0WhSRL2E10raoOsWP_BlylMxH3ezmOzqgTGZguMmYcRV-LVPuHlxg9GZ6ZHK6w8Y12MNsWKRoFruMCFyeKCA4uKTqSZUtSDaFPIvXxZfPJ7t-YtwNVoEgolltTSJhZwLbMzoO-dzYquOABWuOgoo6A6YU-A";
+            "-SSEykJvFV3pORt5kTNpS8LAqMbMHszM0hAqsRcYLcmT2HMg8C9jLhao0pp7evG5PDlsZ25mAViIztHx5rWRd-7FSO-0Ho6cI3rp5rknO8g4TDLJcGzd2oVDqQaUVGCwj1S2IdnGLUE273TtXeE1UmW2pC_9KdaaddJO500s8pvoqWXRWyuwdo2cPlbSN7iYw-RSUiOb_p4oOUzutFzXp7E-QlsPPttKmeL0yoe260cwZESpSEnn-Uqnf3NHHgqUwGmB4Z_FVp_7A3Uy2R2vnmSyGommD2uibYc5zjt1Irm4MgIXzL_fjl0iZ8Hsh-2MZ1JsI5VmKybpN3N54NcUEA";
         
         public string GetOpenId()
         {

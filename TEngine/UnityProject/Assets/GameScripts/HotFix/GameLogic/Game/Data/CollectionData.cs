@@ -95,6 +95,50 @@ namespace GameLogic.Data
         }
     }
 
+    internal enum RelicBonus { Order, Exchange, Safe, LargeSafe, Wood }
+
+    internal sealed class Relic
+    {
+        public readonly string English;
+        public readonly RelicBonus Bonus;
+        public readonly int PerMille;
+        public readonly string Boxes;
+        public readonly bool Unique;
+        public readonly int Weight;
+
+        private Relic(string english, RelicBonus bonus, int perMille, string boxes, bool unique, int weight)
+        {
+            English = english;
+            Bonus = bonus;
+            PerMille = perMille;
+            Boxes = boxes;
+            Weight = weight;
+            Unique = unique;
+        }
+
+        // Stable save IDs. Box 1 = parcel, 2 = safe, 3 = large safe.
+        internal static readonly Dictionary<int, Relic> Catalog = new()
+        {
+            [36] = new("Kaiyuan Coin", RelicBonus.Order, 5, "123", false, 100),
+            [37] = new("Qing Copper Coin", RelicBonus.Exchange, 10, "123", false, 100),
+            [38] = new("Qing Blue Bowl", RelicBonus.Order, 5, "13", false, 100),
+            [39] = new("Qing Floral Vase", RelicBonus.Exchange, 10, "3", false, 100),
+            [40] = new("Qing Chicken Cup", RelicBonus.Order, 5, "123", false, 100),
+            [41] = new("Jade Thumb Ring", RelicBonus.Safe, 10, "123", false, 100),
+            [42] = new("Cloisonné Censer", RelicBonus.Wood, 10, "3", false, 100),
+            [43] = new("Phoenix Hairpin", RelicBonus.LargeSafe, 10, "23", false, 100),
+            [44] = new("Sword of Goujian", RelicBonus.Order, 10, "3", true, 70),
+            [45] = new("Changxin Lamp", RelicBonus.Exchange, 20, "3", true, 70),
+            [46] = new("Four Rams Zun", RelicBonus.Safe, 20, "3", true, 70),
+            [47] = new("Flying Horse", RelicBonus.Wood, 20, "3", true, 70),
+            [48] = new("Guiguzi Jar", RelicBonus.Exchange, 30, "3", true, 40),
+            [49] = new("Qingming Scroll", RelicBonus.LargeSafe, 30, "3", true, 40),
+            [50] = new("Imperial Seal", RelicBonus.Order, 30, "3", true, 40),
+        };
+
+        internal static Relic Find(int id) => Catalog.TryGetValue(id, out var entry) ? entry : null;
+    }
+
     [Serializable]
     public sealed class CollectionData
     {
@@ -201,7 +245,7 @@ namespace GameLogic.Data
             int before = boxes.Count;
             boxes.AddRange(pickedBoxes);
             var bonus = tables.TbMilestone.GetOrDefault(wins % rule.Cycle + 1);
-            bonusCoins = bonus?.Coins ?? 0;
+            bonusCoins = OrderCoins(bonus?.Coins ?? 0);
             bonusCoinsClaimed = false;
             if (bonus != null && bonus.Box > 0) boxes.Add(bonus.Box);
             lastBoxCount = boxes.Count - before;
@@ -236,6 +280,52 @@ namespace GameLogic.Data
             return low < p[0] ? 0 : low < p[0]+p[1] ? 1 : 2;
         }
 
+        // Derive bonuses from the inventory so reopening a receipt never grants them twice.
+        internal int Bonus(RelicBonus kind)
+        {
+            int total = 0;
+            foreach (var pair in Relic.Catalog)
+                if (pair.Value.Bonus == kind && Count(pair.Key) > 0)
+                    total += pair.Value.PerMille;
+            return total;
+        }
+
+        // Probability per 100,000 trials. Both the offer tooltip and the board use this value.
+        internal int BoxChance(int type, int percent)
+        {
+            int bonus = type switch
+            {
+                2 => Bonus(RelicBonus.Safe),
+                3 => Bonus(RelicBonus.LargeSafe),
+                4 => Bonus(RelicBonus.Wood),
+                _ => 0
+            };
+            return Math.Min(100000, percent * (1000 + bonus));
+        }
+
+        internal int OrderCoins(int amount) =>
+            (int)(((long)amount * (1000 + Bonus(RelicBonus.Order)) + 500) / 1000);
+
+        private int DrawItem(Tables tables, Box box, int grade, Random rng, BoxReceipt result, int drawn)
+        {
+            int full = tables.TbRule.Get(1).FullWeight;
+            int cap = tables.TbRule.Get(1).Thresholds.Last();
+            int Weight(Collectible item)
+            {
+                var relic = Relic.Find(item.Id);
+                if (relic == null)
+                    return Count(item.Id) >= cap ? full : 100;
+                if (!relic.Boxes.Contains(box.Id.ToString())) return 0;
+                if (!relic.Unique) return Count(item.Id) > 0 ? full : relic.Weight;
+                return Count(item.Id) > 0 || Array.IndexOf(result.ids, item.Id, 0, drawn) >= 0 ? 0 : relic.Weight;
+            }
+
+            var pool = tables.TbCollectible.DataList.Where(o =>
+                o.Quality == grade && (!o.Exclusive || box.Id != 1)).ToList();
+            int ticket = rng.Next(pool.Sum(Weight));
+            return pool.First(item => (ticket -= Weight(item)) < 0).Id;
+        }
+
         public void AppendDraw(Tables tables,GamePropData wallet,Random rng)
         {
             if(!HasReceipt || receipt.extraDraw)return;
@@ -243,10 +333,7 @@ namespace GameLogic.Data
             var box=tables.TbBox.Get(result.type);
             var rule=tables.TbRule.Get(1);
             int grade=Roll(box,rule,false,rng);
-            var pool=tables.TbCollectible.DataList.Where(o=>o.Quality==grade && (!o.Exclusive || box.Id!=1)).ToList();
-            int Weight(Collectible item)=>Count(item.Id)>=rule.Thresholds.Last()?rule.FullWeight:100;
-            int ticket=rng.Next(pool.Sum(Weight));
-            int id=pool.First(o=>(ticket-=Weight(o))<0).Id;
+            int id = DrawItem(tables, box, grade, rng, result, result.ids.Length);
             int n=result.ids.Length;
             Array.Resize(ref result.ids,n+1);
             Array.Resize(ref result.previous,n+1);
@@ -266,11 +353,14 @@ namespace GameLogic.Data
             {
                 int id = result.ids[i];
                 result.previous[i] = counts[id];
-                if (counts[id] < cap) counts[id]++;
+                var relic = Relic.Find(id);
+                if (counts[id] < (relic == null ? cap : 1)) counts[id]++;
+                else if (relic?.Unique == true) continue;
                 else
                 {
                     int value = tables.TbCollectible.Get(id).Price;
-                    result.converted[i] = Math.Max(1, (value * rule.Exchange + 50) / 100);
+                    long rate = (long)rule.Exchange * (1000 + Bonus(RelicBonus.Exchange));
+                    result.converted[i] = Math.Max(1, (int)((value * rate + 50000) / 100000));
                     wallet.coinCount += result.converted[i];
                 }
             }
@@ -288,17 +378,9 @@ namespace GameLogic.Data
             for (int i = 0; i < n; i++) grades[i] = Roll(box, rule, i == 0, rng);
             if (box.Id == 3 && grades.Max() < 2) grades[n - 1] = 2;
             Array.Sort(grades);
-            int cap = rule.Thresholds.Last();
             var result = new BoxReceipt {type=box.Id, ids=new int[n], previous=new int[n], converted=new int[n]};
-            int Weight(Collectible item) => Count(item.Id) >= cap ? rule.FullWeight : 100;
-            // 同一箱的抽取权重统一使用开箱前的库存。
             for (int i = 0; i < n; i++)
-            {
-                var pool = tables.TbCollectible.DataList.Where(o =>
-                    o.Quality == grades[i] && (!o.Exclusive || box.Id != 1)).ToList();
-                int ticket = rng.Next(pool.Sum(Weight));
-                result.ids[i] = pool.First(o => (ticket -= Weight(o)) < 0).Id;
-            }
+                result.ids[i] = DrawItem(tables, box, grades[i], rng, result, i);
             GrantItems(tables,wallet,result,0);
             if (box.Id != 1)
             {

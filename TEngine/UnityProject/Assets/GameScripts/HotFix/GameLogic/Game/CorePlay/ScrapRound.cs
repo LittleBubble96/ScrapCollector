@@ -83,21 +83,22 @@ namespace GameLogic.GamePlay.CorePlay
             }
         }
 
-        internal void RollContainers(GameConfig.gallery.Order order, GameConfig.Tables tables)
+        internal void RollContainers(GameConfig.gallery.Order order, GameConfig.Tables tables, GameLogic.Data.CollectionData archive = null)
         {
             int layer = _pieces[OrdinaryCount-1].Layer + 1;
             void Roll(int type, int chance)
             {
+                int rate = archive?.BoxChance(type, chance) ?? chance * 1000;
                 int element = tables.TbBox.Get(type).ElementId;
-                for (int i=0; i<order.MaxPerType && _random.Next(100)<chance; i++)
+                for (int i=0; i<order.MaxPerType && _random.Next(100000) < rate; i++)
                 {
                     _containers.Add(type);
                     _pieces.Add(new Piece(element,layer,type));
                 }
             }
             Roll(1,order.Parcel);
-            Roll(2,order.Safe);
-            Roll(3,order.LargeSafe);
+            Roll(2, order.Safe);
+            Roll(3, order.LargeSafe);
         }
 
         internal int PickedCount(int type)

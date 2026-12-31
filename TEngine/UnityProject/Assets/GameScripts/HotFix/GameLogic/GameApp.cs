@@ -84,7 +84,7 @@ public partial class GameApp
             AudioSystem.Instance.PlayBgm(AudioDefine.game_Bgm ,0.4f);
             StartupTelemetry.Success(startupStep);
             GameEvent.Send(EventDefine.GameStartSuccessEvent);
-            SDK.CreateGameClubButton();
+            // SDK.CreateGameClubButton();
             SDK.ReportGameStart();
             Log.Warning("======= StartGameLogic Complete =======");
         }

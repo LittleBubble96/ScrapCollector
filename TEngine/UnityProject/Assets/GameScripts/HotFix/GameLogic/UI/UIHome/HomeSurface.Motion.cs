@@ -57,6 +57,13 @@ namespace GameLogic
                 int level = Bag.Level(id, Rules);
                 if (before == Bag.Count(id))
                     continue;
+                if (Relic.Find(id) != null)
+                {
+                    string message = ItemTitle(item) + "  " + RelicState(id);
+                    _delivery.AppendCallback(() => label.text = message);
+                    _delivery.AppendInterval(1.25f);
+                    continue;
+                }
                 var rows = _tables.TbDisplay.DataList.Where(r => r.CollectibleId == id && r.Level == level).OrderByDescending(r => r.Primary).ToArray();
                 if (rows.Length == 0)
                     continue;
@@ -125,7 +132,7 @@ namespace GameLogic
             {
                 Vector2 end = _deliveryRoot.InverseTransformPoint(_header.CoinIcon.position);
                 float start = _delivery.Duration();
-                _delivery.AppendCallback(() => label.text = (chinese ? "满级奖励  金币  +" : "Converted to coins  +") + coins);
+                _delivery.AppendCallback(() => label.text = (chinese ? "重复转化  金币  +" : "Converted to coins  +") + coins);
                 for (int j = 0; j < 4; j++)
                 {
                     var coin = Pic(_deliveryRoot, "Coin" + j, "clay-coin", 375 + j * 50, 920, 83, 83).rectTransform;

@@ -96,6 +96,12 @@ namespace GameLogic
 
         private void Detail(Collectible item)
         {
+            var relic = Relic.Find(item.Id);
+            if (relic != null)
+            {
+                RelicDetail(item, relic);
+                return;
+            }
             int count = Bag.Count(item.Id), level = Bag.Level(item.Id, Rules);
             var p = Dialog("Detail", L(K.recycle_detail), level > 0 ? 1180 : 1040);
             p.Find("m_Title").GetComponent<TMP_Text>().font = _localeFont;
@@ -153,6 +159,30 @@ namespace GameLogic
             Pic(locate, "House", "nav-cottage", 81, 61, 90, 86);
             Local(locate, "Label", L(K.recycle_placement), 238, 62, 222, 40);
             Bind(locate, () => ShowPlacement(item, level));
+        }
+
+        private void RelicDetail(Collectible item, Relic relic)
+        {
+            bool cn = RelicChinese;
+            string title = relic.Unique ? (cn ? "传世国宝" : "Unique relic") : (cn ? "珍稀文物" : "Rare relic");
+            var p = Dialog("Detail", title, 980);
+            p.Find("m_Title").GetComponent<TMP_Text>().font = _localeFont;
+            var hero = Pic(p, "RelicShowcase", "detail-base", 395, 276, 700, 335, false, Tints[item.Quality]).rectTransform;
+            Pic(hero, "Glow", "detail-rays", 350, 165, 320, 320, false, "FFF4B7EF");
+            Pic(hero, "Icon", "col-" + item.Key, 350, 164, 312, 300);
+            RelicMark(hero, 650);
+            Local(p, "Name", ItemTitle(item), 395, 477, 690, 44, Inks[item.Quality]);
+            Local(p, "RelicPrice", Format(K.recycle_price, item.Price.ToString("N0")), 395, 543, 620, 32);
+            Pic(p, "BonusPlate", "clay-stat", 395, 644, 668, 117, true, "FFE2A8");
+            Local(p, "Benefit", RelicEffect(relic), 395, 620, 640, 36);
+            Local(p, "Active", RelicState(item.Id), 395, 668, 640, 29, Bag.Count(item.Id) > 0 ? "267452" : Brown);
+            string rule = relic.Unique
+                ? (cn ? "仅可获得一次，收藏后移出掉落池" : "Unique. Removed from drops when collected.")
+                : (cn ? "重复获得转为金币，加成不叠加" : "Duplicates convert to coins. Bonus applies once.");
+            Local(p, "RelicRule", rule, 395, 760, 692, cn ? 32 : 26);
+            string source = string.Join(" / ", _tables.TbBox.DataList.Where(b => relic.Boxes.Contains(b.Id.ToString()))
+                .Select(b => L(boxLabels[b.Id - 1])));
+            Local(p, "RelicSource", source, 395, 854, 690, cn ? 32 : 25);
         }
 
         private void DetailPieces(RectTransform parent, Collectible item, int stage)
@@ -325,8 +355,11 @@ namespace GameLogic
             if (_watching)
                 return;
             _dialogIntro.Stop();
+            int index = Array.IndexOf(Bag.orderOffers, order.Id);
+            if (index < 0) return;
             _selected = order.Id;
-            DrawOrders();
+            for (int i = 0; i < _orderRows.Length; i++)
+                _orderRows[i].SetSelected(i == index, true);
         }
 
         bool OrdersVisible => _ordersCard && _ordersCard.gameObject.activeInHierarchy && _dialogMotion.Visible;
@@ -336,8 +369,9 @@ namespace GameLogic
         private void DrawOrders()
         {
             var ids = Bag.orderOffers;
-            if (!ids.Contains(_selected))
-                _selected = ids.FirstOrDefault();
+            int selectedIndex = Array.IndexOf(ids, _selected);
+            if (selectedIndex < 0 && ids.Length > 0) selectedIndex = 0;
+            _selected = selectedIndex >= 0 ? ids[selectedIndex] : 0;
             _helpOverlay.gameObject.SetActive(false);
             _ordersTitle.text = L(K.orders_choose);
             for (int i = 0; i < CollectionData.OfferCount; i++)
@@ -347,7 +381,7 @@ namespace GameLogic
                 if (!row.Visible)
                     continue;
                 var order = _tables.TbOrder.Get(ids[i]);
-                row.Render(order, order.Id == _selected, order.Id == _newOrderId, orderLevels[order.Tier - 1], ColorOf(tierColors[order.Tier - 1]));
+                row.Render(order, i == selectedIndex, order.Id == _newOrderId, orderLevels[order.Tier - 1], ColorOf(tierColors[order.Tier - 1]));
             }
 
             _accept.Interactable = _selected > 0;
@@ -397,7 +431,7 @@ namespace GameLogic
             {
                 var slot = bubble.Find("m_Box" + i + "Root");
                 SummaryText(slot, "Name").text = L(adBoxes[i]);
-                SummaryText(slot, "Rate").text = rates[i] + "%";
+                SummaryText(slot, "Rate").text = (Bag.BoxChance(i + 1, rates[i]) / 1000m).ToString("0.###") + "%";
             }
 
             overlay.gameObject.SetActive(true);
@@ -672,7 +706,12 @@ namespace GameLogic
         }
 
         private static string GoalNumber(int value) => "<color=#CF510D>" + value + "</color>";
-        private string MilestonePrize(Milestone step, bool highlight = false) => step.Coins > 0 ? Format(K.summary_gold, highlight ? GoalNumber(step.Coins) : step.Coins.ToString()) : L(adBoxes[step.Box - 1]);
+        private string MilestonePrize(Milestone step, bool highlight = false)
+        {
+            if (step.Coins <= 0) return L(adBoxes[step.Box - 1]);
+            int coins = Bag.OrderCoins(step.Coins);
+            return Format(K.summary_gold, highlight ? GoalNumber(coins) : coins.ToString());
+        }
         private void DrawSummaryProgress(RectTransform card, int n)
         {
             // 本单属于刚完成的这一段，最后一单保留满格，下单再切换目标。
@@ -921,6 +960,7 @@ namespace GameLogic
             Bind(slot, () => ShowCollectibleTip(slot, item));
             slot.Find("m_Frame").GetComponent<UnityEngine.UI.Image>().color = ColorOf(Tints[item.Quality]);
             var icon = Pic(slot, "Icon", "col-" + item.Key, size.x / 2, size.y / 2, size.x * .82f, size.y * .82f);
+            if (Relic.Find(item.Id) != null) RelicMark(slot, size.x);
             if (!skip)
             {
                 _revealIntro.Pop(icon.rectTransform, .42f, 0, .22f);

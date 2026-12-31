@@ -7,7 +7,7 @@ namespace GameLogic
     // 一次展示只使用一个时钟。布局重算或快速切页前，先还原本轮改过的属性。
     internal sealed class UIAnimation
     {
-        private enum Kind { Move, Scale, Fill, Spin, Alpha }
+        private enum Kind { Move, Hop, Scale, Fill, Spin, Alpha }
 
         private struct Track
         {
@@ -29,14 +29,19 @@ namespace GameLogic
                     case Kind.Move:
                         Node.anchoredPosition = End + Offset * back;
                         break;
+                    case Kind.Hop:
+                        // 从原位起落，延迟期及收尾都保持静止。
+                        float arc = 4f * t * u;
+                        Node.anchoredPosition = End + Offset * (arc * arc);
+                        break;
                     case Kind.Scale:
                         Node.localScale = End + Offset * back;
                         break;
                     case Kind.Fill:
-                        // 同时改变宽度与中心，保持左边缘不动。
+                        // 宽度是局部尺寸，中心位移换算到父节点坐标，保持左边缘不动。
                         float delta = -End.z * u * u * u;
                         Node.sizeDelta = new Vector2(End.z + delta, Node.sizeDelta.y);
-                        Node.anchoredPosition = new Vector2(End.x + delta * .5f, End.y);
+                        Node.anchoredPosition = new Vector2(End.x + delta * Node.localScale.x * .5f, End.y);
                         break;
                     case Kind.Spin:
                         Node.localEulerAngles = End + Offset * u * u;
@@ -64,6 +69,13 @@ namespace GameLogic
             if (!node) return;
             Add(new Track { Node = node, Property = Kind.Move, End = node.anchoredPosition,
                 Offset = offset, Start = delay, Duration = duration });
+        }
+
+        internal void Hop(RectTransform node, float height, float delay, float duration)
+        {
+            if (!node) return;
+            Add(new Track { Node = node, Property = Kind.Hop, End = node.anchoredPosition,
+                Offset = Vector2.up * height, Start = delay, Duration = duration });
         }
 
         internal void Pop(RectTransform node, float from = .74f, float delay = 0, float duration = .26f)

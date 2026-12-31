@@ -14,7 +14,8 @@ namespace GameLogic
         private Order _order;
         private Image _background, _tier;
         private RectTransform _badge;
-        private GameObject _tick, _ring, _inner, _high;
+        private RectTransform _tick;
+        private GameObject _ring, _inner, _high;
         private TMP_Text _newLabel, _title, _items, _highLabel, _tierLabel;
         internal Action<Order> Selected, Help;
 
@@ -24,7 +25,7 @@ namespace GameLogic
             _background = transform.GetComponent<Image>();
             _tier = FindChildComponent<Image>("m_TierRoot");
             _badge = FindChildComponent<RectTransform>("m_NewRoot");
-            _tick = FindChild("m_Tick").gameObject;
+            _tick = FindChildComponent<RectTransform>("m_Tick");
             _ring = FindChild("m_Ring").gameObject;
             _inner = FindChild("m_Inner").gameObject;
             _high = FindChild("m_HighRoot").gameObject;
@@ -40,21 +41,8 @@ namespace GameLogic
 
         internal void Render(Order order, bool chosen, bool isNew, string tierKey, Color tierColor)
         {
-            bool select = chosen && _order != null && _order.Id == order.Id && !_tick.activeSelf;
             _order = order;
-            _background.DOKill();
-            var tint = ColorOf(chosen ? "FFDE70" : "FFF9ED");
-            _tick.transform.DOKill(true);
-            if (select)
-            {
-                _background.DOColor(tint, .14f).SetUpdate(true).SetLink(gameObject);
-                _tick.transform.DOScale(_tick.transform.localScale, .2f).From(Vector3.one * .35f)
-                    .SetEase(Ease.OutBack).SetUpdate(true).SetLink(gameObject);
-            }
-            else _background.color = tint;
-            _tick.SetActive(chosen);
-            _ring.SetActive(!chosen);
-            _inner.SetActive(!chosen);
+            SetSelected(chosen, false);
             _badge.DOKill();
             _badge.localScale = Vector3.one;
             _badge.gameObject.SetActive(isNew);
@@ -70,17 +58,28 @@ namespace GameLogic
             _tierLabel.text = LocalizationHelper.GetLocalText(tierKey);
         }
 
+        internal void SetSelected(bool chosen, bool animate)
+        {
+            bool showTick = chosen && !_tick.gameObject.activeSelf;
+            _tick.DOKill();
+            _tick.localScale = Vector3.one;
+            _ring.SetActive(!chosen);
+            _inner.SetActive(!chosen);
+            _tick.gameObject.SetActive(chosen);
+            _background.color = ColorOf(chosen ? "FFDE70" : "FFF9ED");
+            if (animate && showTick)
+                _tick.DOScale(1f, .2f).From(.65f).SetEase(Ease.OutBack).SetUpdate(true).SetLink(gameObject);
+        }
+
         internal void Highlight()
         {
             _badge.DOScale(1f, .28f).From(.72f).SetDelay(.16f).SetEase(Ease.OutBack).SetUpdate(true).SetLink(gameObject);
-            _background.DOColor(_background.color, .5f).From(ColorOf("FFEA93")).SetUpdate(true).SetLink(gameObject);
         }
 
         protected override void OnClose()
         {
-            _tick.transform.DOKill(true);
+            _tick.DOKill();
             _badge.DOKill();
-            _background.DOKill();
         }
     }
 }

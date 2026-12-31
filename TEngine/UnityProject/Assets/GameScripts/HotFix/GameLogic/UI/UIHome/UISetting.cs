@@ -19,6 +19,7 @@ namespace GameLogic
         private RectTransform _vibrationKnob;
         private XYButton _home;
         private TMP_Text _homeLabel;
+        private TMP_Text _communityLabel;
         private RTLTextMeshPro _titleTmp;
         private RTLTextMeshPro _settingMusicTmp;
         private RTLTextMeshPro _settingSfxTmp;
@@ -55,6 +56,9 @@ namespace GameLogic
             _home = CreateWidget<XYButton>("Panel/Home");
             _homeLabel = FindChildComponent<TMP_Text>(_home.transform, "Label");
             _home.OnAddListener(ReturnHome);
+            var community = CreateWidget<XYButton>("Panel/Community");
+            _communityLabel = FindChildComponent<TMP_Text>(community.transform, "Label");
+            community.OnAddListener(GameSDK.SDK.OpenGameClub);
             if (_dropdown)
                 _dropdown.onValueChanged.AddListener(OnLanguageDropdownChanged);
             _vibration.onValueChanged.AddListener(OnVibrationChanged);
@@ -137,7 +141,7 @@ namespace GameLogic
             bool inGame = UserDatas is { Length: > 0 } && UserDatas[0] is Source.Game;
             _home.gameObject.SetActive(inGame);
             _home.Interactable = inGame;
-            _panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, inGame ? 948 : 778);
+            _panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, inGame ? 1145 : 975);
             var cacheData = GameManager.Instance?.CacheManager?.CacheData?.gameSettingsData;
             if (cacheData != null)
             {
@@ -164,7 +168,9 @@ namespace GameLogic
             _titleTmp.text = LocalizationHelper.GetLocalText(LanguageKey.setting_title);
             _settingMusicTmp.text = LocalizationHelper.GetLocalText(LanguageKey.setting_music);
             _settingSfxTmp.text = LocalizationHelper.GetLocalText(LanguageKey.setting_sfx);
-            _settingNotificationTmp.text = GameLocalizationManager.Instance.CurrentLanguageCode == "Ch" ? "触感" : "Vibration";
+            bool chinese = GameLocalizationManager.Instance.CurrentLanguageCode == "Ch";
+            _settingNotificationTmp.text = chinese ? "触感" : "Vibration";
+            _communityLabel.text = chinese ? "玩家社区" : "Community";
             _settingLanguageTmp.text = LocalizationHelper.GetLocalText(LanguageKey.setting_language);
             _gameVersionTmp.text = string.Format(LocalizationHelper.GetLocalText(LanguageKey.setting_version), GameModule.Resource.ApplicableGameVersion);
         }

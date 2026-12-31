@@ -13,14 +13,14 @@ MonoBehaviour:
   m_Name: MiniGameConfig
   m_EditorClassIdentifier: 
   ProjectConf:
-    projectName: "\u5BFB\u5B57\u5927\u5E08"
-    Appid: wx308052a1ea617d67
-    CDN: https://xunzi.setworld.net
+    projectName: "\u7834\u70C2\u4E5F\u75AF\u72C2"
+    Appid: wxef2e983081c8aec4
+    CDN: 
     assetLoadType: 1
     compressDataPackage: 1
     VideoUrl: 
-    relativeDST: D:/Work/ScrapCollector/output
-    DST: D:/Work/ScrapCollector/output
+    relativeDST: E:/xx/ScrapCollector/output
+    DST: E:/xx/ScrapCollector/output
     StreamCDN: 
     bundleHashLength: 32
     bundlePathIdentifier: StreamingAssets;
@@ -52,7 +52,7 @@ MonoBehaviour:
     AutoProfile: 0
     ScriptOnly: 0
     Il2CppOptimizeSize: 1
-    profilingFuncs: 1
+    profilingFuncs: 0
     Webgl2: 1
     fbslim: 1
     DeleteStreamingAssets: 1

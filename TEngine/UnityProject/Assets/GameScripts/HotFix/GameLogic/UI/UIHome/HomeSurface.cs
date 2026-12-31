@@ -261,6 +261,7 @@ namespace GameLogic
                 return;
             StopPageMotion();
             CancelFlights();
+            if (_active == 4) _shop.StopFocus();
             _shopRoot.gameObject.SetActive(tab == 4);
             _navigation.Select(tab);
             _active = tab;
@@ -329,7 +330,11 @@ namespace GameLogic
             _header = CreateWidget<HomeHeaderWidget>(_headerRoot.gameObject);
             _header.Settings = () => Settings?.Invoke();
             _header.Energy = () => Energy?.Invoke();
-            _header.Shop = () => Switch(4);
+            _header.Shop = () =>
+            {
+                Switch(4);
+                _shop.FocusCoins();
+            };
         }
 
         public void RefreshWallet() => _header.RefreshWallet(_data.gamePropData.coinCount);
@@ -448,6 +453,15 @@ namespace GameLogic
             _itemName.text = L(filters[item.Quality + 1]) + "  " + ItemTitle(item);
             _itemName.color = ColorOf(Inks[item.Quality]);
             _itemValue.text = Format(K.recycle_value, item.Price.ToString("N0"));
+            var relic = Relic.Find(item.Id);
+            if (relic != null)
+            {
+                _itemName.text = ItemTitle(item);
+                _itemValue.text = RelicEffect(relic);
+                _itemProgress.text = RelicState(item.Id);
+                _selectedItem = item;
+                return;
+            }
             int level = Bag.Level(item.Id, Rules);
             int target = Rules.Thresholds[Math.Min(level, Rules.Thresholds.Count - 1)];
             _itemProgress.text = (level == Rules.Thresholds.Count ? L(K.recycle_full) : Format(K.recycle_level, level)) + "    " + Format(K.recycle_count, Bag.Count(item.Id), target);
@@ -509,7 +523,7 @@ namespace GameLogic
             int filter = _album.Filter;
             var items = _tables.TbCollectible.DataList;
             int xp = items.Sum(i => Bag.Level(i.Id, Rules)), step = Rules.LevelStep;
-            bool full = xp >= items.Count * Rules.Thresholds.Count;
+            bool full = xp >= items.Sum(i => Relic.Find(i.Id) == null ? Rules.Thresholds.Count : 1);
             Local(_albumRoot, "Rank", Format(K.recycle_rank, 1 + xp / step), 185, 288, 207, 38);
             Progress(_albumRoot, 299, 288, 388, full ? 1 : xp % step / (float)step);
             Local(_albumRoot, "Experience", full ? L(K.recycle_full) : (xp % step) + " / " + step, 754, 289, 129, 33);
@@ -535,8 +549,41 @@ namespace GameLogic
             Pic(p, "Fill", "collection-fill", x + 5 + fill / 2, y, fill, 31, true).gameObject.SetActive(fraction > 0);
         }
 
+        private static bool RelicChinese => Localization.GameLocalizationManager.Instance.CurrentLanguageCode == "Ch";
+
+        private static string RelicEffect(Relic relic)
+        {
+            bool cn = RelicChinese;
+            string effect = relic.Bonus switch
+            {
+                RelicBonus.Order => cn ? "订单金币" : "Order coins",
+                RelicBonus.Exchange => cn ? "重复转化金币" : "Duplicate coins",
+                RelicBonus.Safe => cn ? "小保险箱出现率" : "Small safe chance",
+                RelicBonus.LargeSafe => cn ? "大保险箱出现率" : "Large safe chance",
+                _ => cn ? "大木箱出现率" : "Wooden crate chance"
+            };
+            return effect + " +" + (relic.PerMille / 10m).ToString("0.#") + "%";
+        }
+
+        private string RelicState(int id)
+        {
+            if (Bag.Count(id) == 0) return L(K.recycle_unowned);
+            if (Relic.Find(id).Bonus == RelicBonus.Wood)
+                return RelicChinese ? "已收藏 · 大木箱开放后生效" : "Owned · Awaiting wooden crates";
+            return RelicChinese ? "永久加成已激活" : "Permanent bonus active";
+        }
+
+        private void RelicMark(RectTransform slot, float width)
+        {
+            float x = width - 35;
+            Pic(slot, "RelicSeal", "clay-stat", x, 27, 63, 38, true, "B73120");
+            Local(slot, "RelicText", RelicChinese ? "文物" : "Relic", x, 26, 60, 22, "FFF2CF");
+        }
+
         private static string ItemTitle(Collectible item)
         {
+            var relic = Relic.Find(item.Id);
+            if (relic != null) return RelicChinese ? item.Title : relic.English;
             string key = "recycle_item_" + item.Id;
             string value = L(key);
             return value == key ? item.Title : value;
@@ -550,6 +597,15 @@ namespace GameLogic
             Pic(slot, "Icon", "col-" + item.Key, 116, 81, 169, 119, false, level == 0 ? "695147" : "FFFFFF");
             if (level == 0)
                 Text(slot, "Unknown", "?", 116, 81, 104, 54, "FFF1BD");
+            if (Relic.Find(item.Id) != null)
+            {
+                RelicMark(slot, 232);
+                Local(slot, "Name", ItemTitle(item), 116, 161, 212, 22);
+                Local(slot, "Count", level == 0 || Relic.Find(item.Id).Bonus == RelicBonus.Wood
+                    ? RelicState(item.Id) : RelicEffect(Relic.Find(item.Id)),
+                    116, 201, 212, RelicChinese ? 21 : 16, Inks[item.Quality]);
+                return;
+            }
             if (item.Exclusive)
                 Pic(slot, "Safe", "safe-small", 32, 30, 46, 46);
             Local(slot, "Name", ItemTitle(item), 116, 161, 210, 30);

@@ -131,6 +131,8 @@ namespace GameLogic
                 var button = Component<UnityEngine.UI.Button>(node);
                 button.targetGraphic = graphic;
                 button.transition = UnityEngine.UI.Selectable.Transition.None;
+                // 在不可交互的弹窗下创建 Button 时，OnEnable 可能已将禁用色写入 CanvasRenderer。
+                graphic.CrossFadeColor(Color.white, 0f, true, true);
                 button.navigation = new UnityEngine.UI.Navigation
                 {
                     mode = UnityEngine.UI.Navigation.Mode.None
